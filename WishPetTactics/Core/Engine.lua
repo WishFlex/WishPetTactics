@@ -1062,6 +1062,14 @@ function ns.Leveling:MovePetToQueueFront(petID)
     return true
 end
 
+-- Bulk shortcuts skip species already owned at max level. Manual additions
+-- remain available when the player explicitly wants to level another copy.
+function ns.Leveling:IsEligibleForBatchQueue(petID, cache)
+    local species, _, level, _, _, _, _, _, _, _, _, _, _, _, canBattle = C_PetJournal.GetPetInfoByPetID(petID)
+    return species and level and level < 25 and canBattle ~= false
+        and ((cache.maxLvBySpecies and cache.maxLvBySpecies[species]) or 0) < 25
+end
+
 function ns.Leveling:BatchEnqueueByMode(mode)
     local cache = ns:GetPetJournalCache()
     local entries = cache and cache.entries
@@ -1074,7 +1082,8 @@ function ns.Leveling:BatchEnqueueByMode(mode)
         local e = entries[i]
         local petID = e.petID
         local level = e.level
-        if e.isCollected and petID and level and level < 25 and not existing[petID] then
+        if e.isCollected and petID and level and level < 25 and not existing[petID]
+            and self:IsEligibleForBatchQueue(petID, cache) then
             local health, _, _, _, rarity = C_PetJournal.GetPetStats(petID)
             if health and health > 0 then
                 rarity = rarity or 1

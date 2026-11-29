@@ -2,15 +2,21 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.1.94"
+local UPDATE_VERSION = "6.1.98"
 local entries = {
+    {
+        title = {"练级队列批量筛选修正", "練級佇列批次篩選修正", "Bulk leveling queue fix"},
+        detail = {"队伍批量入队添加槽位物种的所有未满级宠物；批量入队和导入跳过已有25级宠物的物种。", "隊伍批次入隊新增欄位物種的所有未滿級寵物；批次入隊與匯入跳過已有25級寵物的物種。", "Team shortcuts queue all under-level copies of the slot species. Bulk additions skip species already owned at level 25."},
+        action = "targets",
+    },
+}
+local history = {
     {
         title = {"批量加入练级队列", "批次加入練級佇列", "Batch leveling queue"},
         detail = {"分组、目标和队伍右键均可加入未满级宠物，自动去重。", "分組、目標與隊伍右鍵皆可加入未滿級寵物，自動去重。", "Right-click a group, target or team to queue its under-level pets without duplicates."},
         action = "targets",
     },
-}
-local history = {
+
     {
         title = {"新建队伍的经验槽", "新建隊伍的經驗欄位", "Leveling slots in new teams"},
         detail = {"放入未满级宠物保持普通槽位；右键手动设为经验槽。", "放入未滿級寵物維持普通欄位；右鍵手動設為經驗欄位。", "Under-level pets remain in ordinary slots. Use the slot's right-click action to enable leveling."},

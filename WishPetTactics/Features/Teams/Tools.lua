@@ -64,21 +64,22 @@ function ns:EnqueueTeamPets(teams)
     self.Leveling:PruneManualQueue()
     local cache = self:GetPetJournalCache()
     for _, team in ipairs(teams or {}) do
-            for slot = 1, 3 do
-                local species = team.speciesLoadout and team.speciesLoadout[slot]
-                local pet = team.pets and team.pets[slot]
-                if (not species or species == 0) and pet and pet ~= "LEVELING" then species = C_PetJournal.GetPetInfoByPetID(pet) end
-                local candidates = species and cache.bySpecies[species]
-                for _, id in ipairs(candidates or {}) do
-                    local _, _, level, _, _, _, _, _, _, _, _, _, _, _, canBattle = C_PetJournal.GetPetInfoByPetID(id)
-                    if level and level < 25 and canBattle ~= false and not seen[id] and not self.Leveling:IsPetInQueue(id) then
-                        seen[id] = true
-                        self.db.manualQueueOrder = self.db.manualQueueOrder or {}
-                        self.db.manualQueueOrder[#self.db.manualQueueOrder + 1] = id
-                        count = count + 1
-                    end
+        for slot = 1, 3 do
+            local species = team.speciesLoadout and team.speciesLoadout[slot]
+            local pet = team.pets and team.pets[slot]
+            if (not species or species == 0) and pet and pet ~= "LEVELING" then
+                species = C_PetJournal.GetPetInfoByPetID(pet)
+            end
+            for _, id in ipairs((cache.bySpecies and cache.bySpecies[species]) or {}) do
+                if not seen[id] and not self.Leveling:IsPetInQueue(id)
+                    and self.Leveling:IsEligibleForBatchQueue(id, cache) then
+                    seen[id] = true
+                    self.db.manualQueueOrder = self.db.manualQueueOrder or {}
+                    self.db.manualQueueOrder[#self.db.manualQueueOrder + 1] = id
+                    count = count + 1
                 end
             end
+        end
     end
     self.Leveling:PruneManualQueue()
     if self.RefreshAllUI then self:RefreshAllUI() end

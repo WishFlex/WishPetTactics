@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 6.1.98
+
+### 中文
+- 修正分组、目标和队伍批量加入练级队列的筛选：按队伍槽位物种加入其所有未满级宠物，该物种已有 25 级宠物时跳过，并自动去重。
+- “导入未满级宠物”和“导入未满级稀有宠物”等批量入口同样跳过已有 25 级宠物的物种。
+- 保留手动指定单只宠物入队的能力，不自动清空现有队列；更新游戏内引导说明。
+
+### English
+- Fixed bulk leveling queue selection for groups, targets and teams: add all under-level pets of each team slot species, skip species already owned at level 25, and avoid duplicate queue entries.
+- Bulk imports, including under-level and rare under-level pet imports, also skip species already owned at level 25.
+- Explicit manual additions remain available, existing queues are preserved, and the in-game update guide describes the revised behavior.
+
 ## 6.1.96
 
 ### 中文
