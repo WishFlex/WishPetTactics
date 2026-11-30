@@ -270,6 +270,28 @@ function ns:IsPetHealthyForLoadout(hp, maxHp, threshold)
     end
 end
 
+local function ClearFilterSearchInputs(mode)
+    local main = ns.MainFrame
+    local left = main and main.compactLeft
+    if left and left.mode == mode and left.searchBox then
+        left.offset = 0
+        left.searchBox:SetText("")
+        left.searchBox:ClearFocus()
+    end
+    local picker = main and main.minimalPicker
+    if picker and picker.search and (picker.mode == mode or (mode == "PETS" and picker.mode == "ALL_PETS")) then
+        picker.page = 0
+        picker.search:SetText("")
+        picker.search:ClearFocus()
+    end
+    local drawer = ns.PetPickerModal
+    if drawer and drawer.mode == mode and drawer.searchBox then
+        drawer.offset = 0
+        drawer.searchBox:SetText("")
+        drawer.searchBox:ClearFocus()
+    end
+end
+
 function ns.SearchFilter:ResetPetFilters()
     local st = GetActivePetFilterTable()
     st.keyword         = ""
@@ -292,6 +314,7 @@ function ns.SearchFilter:ResetPetFilters()
     st.sortBy          = "DEFAULT"
     st.similarSpecies  = nil
     st.movesetSpecies  = nil
+    ClearFilterSearchInputs("PETS")
 end
 
 function ns.SearchFilter:ResetQueueFilters()
@@ -305,6 +328,7 @@ function ns.SearchFilter:ResetQueueFilters()
     st.petType    = -1
     st.skipDead   = true
     st.onlyFav    = false
+    ClearFilterSearchInputs("QUEUE")
 end
 
 function ns.SearchFilter:IsQueueFilterActive()
@@ -3331,6 +3355,62 @@ local BREED_NAMES = {
     [8] = "P/S", [9] = "H/S", [10] = "P/B", [11] = "S/B", [12] = "H/B",
 }
 
+local speciesBreedSummaries = {}
+function ns:GetSpeciesBreedSummary(speciesID)
+    local cached = speciesID and speciesBreedSummaries[speciesID]
+    if cached then return cached end
+    local pool = self.BreedSpeciesPools and self.BreedSpeciesPools[speciesID]
+    local names, seen = {}, {}
+    for _, id in ipairs(pool or {}) do
+        local name = BREED_NAMES[id]
+        if name and not seen[name] then
+            names[#names + 1] = name
+            seen[name] = true
+        end
+    end
+    local locale = self.locale
+    local text
+    if #names == 0 then
+        text = locale == "zhCN" and "可有属性：暂无数据"
+            or locale == "zhTW" and "可有屬性：暫無資料" or "Possible breeds: no data"
+    else
+        local label = locale == "zhCN" and "可有属性：共 %d 种"
+            or locale == "zhTW" and "可有屬性：共 %d 種" or "Possible breeds: %d"
+        text = string.format(label, #names) .. "\n|cff38bdf8" .. table.concat(names, "  ") .. "|r"
+    end
+    if speciesID then speciesBreedSummaries[speciesID] = text end
+    return text
+end
+
+function ns:UpdateBattleBreedTooltip(tip, owner, index)
+    local speciesID = C_PetBattles.GetPetSpeciesID(owner, index)
+    -- The native tooltip puts collection counts below the portrait. Keep the
+    -- current breed beside the portrait, on its own line below the pet name.
+    if tip.wishBreedText and tip.Name then
+        local breedText = tip.wishBreedText
+        breedText:ClearAllPoints()
+        -- Name has a fixed 33px box; its BOTTOM is below the visible name.
+        breedText:SetPoint("TOPLEFT", tip.Name, "TOPLEFT", 0, -(tip.Name:GetStringHeight() + 3))
+        breedText:SetJustifyH("LEFT")
+        breedText._anchoredTo = nil
+    end
+    if not tip.wishPossibleBreeds then
+        local text = tip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        text:SetJustifyH("LEFT")
+        text:SetWordWrap(true)
+        tip.wishPossibleBreeds = text
+    end
+    local text = tip.wishPossibleBreeds
+    -- Blizzard resets the base height before this post-hook runs.
+    local height = tip:GetHeight()
+    text:ClearAllPoints()
+    text:SetPoint("TOPLEFT", tip, "TOPLEFT", 12, -height + 4)
+    text:SetWidth(math.max(80, tip:GetWidth() - 24))
+    text:SetText(self:GetSpeciesBreedSummary(speciesID))
+    text:Show()
+    tip:SetHeight(height + text:GetStringHeight() + 10)
+end
+
 local function RoundBreedStat(value)
     return math.floor(value * 0.01 + 0.5) / 0.01
 end
@@ -3424,12 +3504,18 @@ local function UpdateSingleUnitFrameBreed(unitFrame, owner, slotIndex, isMainHea
     end
 
     local txt = unitFrame.wishBreedText
-    local anchorIcon = unitFrame.Icon or unitFrame
+    local isTooltip = unitFrame.CollectedText and unitFrame.Name
+    local anchorIcon = isTooltip and unitFrame.Name or unitFrame.Icon or unitFrame
     if txt._anchoredTo ~= anchorIcon or txt._isMain ~= isMainHeader then
         txt._anchoredTo = anchorIcon
         txt._isMain = isMainHeader
         txt:ClearAllPoints()
-        txt:SetPoint("TOP", anchorIcon, "BOTTOM", 0, isMainHeader and -3 or -2)
+        if isTooltip then
+            txt:SetPoint("TOPLEFT", anchorIcon, "TOPLEFT", 0, -(anchorIcon:GetStringHeight() + 3))
+            txt:SetJustifyH("LEFT")
+        else
+            txt:SetPoint("TOP", anchorIcon, "BOTTOM", 0, isMainHeader and -3 or -2)
+        end
     end
 
     local newStr = isMainHeader
@@ -3456,6 +3542,12 @@ function ns:UpdateBattleEnemyBreedDisplay()
 end
 
 function ns:SetupBattleEnemyBreedHUD()
+    if not self.battleBreedTooltipHooked and PetBattleUnitTooltip_UpdateForUnit then
+        hooksecurefunc("PetBattleUnitTooltip_UpdateForUnit", function(tip, owner, index)
+            ns:UpdateBattleBreedTooltip(tip, owner, index)
+        end)
+        self.battleBreedTooltipHooked = true
+    end
     if ns.battleBreedHooked then return end
     if PetBattleUnitFrame_UpdateDisplay then
         hooksecurefunc("PetBattleUnitFrame_UpdateDisplay", function(unitFrame)

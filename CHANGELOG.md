@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 6.1.102
+
+### 中文
+- 战斗宠物悬浮提示新增该物种可有的属性种数和完整属性列表（如 B/B、S/S）；未收录的物种显示暂无数据。
+- 调整当前属性文字位置，使其显示在宠物名称下方，避免与头像下方的收集数量重叠。
+- 重置筛选时同时清空对应搜索框的查找内容，支持完整与极简模式。
+
+### English
+- Battle pet tooltips now show the species' possible breed count and full breed list, such as B/B and S/S. Unknown species display no data.
+- Moved the current breed below the visible pet name to avoid overlapping collection counts beneath the portrait.
+- Resetting filters also clears the matching search box in full and minimal modes.
+
 ## 6.1.98
 
 ### 中文

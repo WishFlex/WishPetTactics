@@ -2,15 +2,26 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.1.98"
+local UPDATE_VERSION = "6.1.102"
 local entries = {
+    {
+        title = {"重置筛选清空搜索", "重設篩選清空搜尋", "Clear search on filter reset"},
+        detail = {"重置筛选同时清空对应宠物列表的搜索框，完整与极简模式均支持。", "重設篩選同時清空對應寵物清單的搜尋框，完整與極簡模式皆支援。", "Resetting filters also clears the matching pet list search box in full and minimal modes."},
+        action = "pets",
+    },
+    {
+        title = {"捕捉宠物属性提示", "捕捉寵物屬性提示", "Possible pet breeds"},
+        detail = {"战斗悬浮提示显示可有属性种数和列表；当前属性移至宠物名称下方，避免与收集数量重叠。", "戰鬥懸浮提示顯示可有屬性種數與清單；目前屬性移至寵物名稱下方，避免與收藏數量重疊。", "Battle tooltips show possible breeds. The current breed sits below the pet name to avoid overlapping collection counts."},
+        action = "guide",
+    },
+}
+local history = {
     {
         title = {"练级队列批量筛选修正", "練級佇列批次篩選修正", "Bulk leveling queue fix"},
         detail = {"队伍批量入队添加槽位物种的所有未满级宠物；批量入队和导入跳过已有25级宠物的物种。", "隊伍批次入隊新增欄位物種的所有未滿級寵物；批次入隊與匯入跳過已有25級寵物的物種。", "Team shortcuts queue all under-level copies of the slot species. Bulk additions skip species already owned at level 25."},
         action = "targets",
     },
-}
-local history = {
+
     {
         title = {"批量加入练级队列", "批次加入練級佇列", "Batch leveling queue"},
         detail = {"分组、目标和队伍右键均可加入未满级宠物，自动去重。", "分組、目標與隊伍右鍵皆可加入未滿級寵物，自動去重。", "Right-click a group, target or team to queue its under-level pets without duplicates."},
