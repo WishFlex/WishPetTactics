@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 6.1.104
+
+### 中文
+- 将战斗备用宠物头像的属性文字移至血条下方，保留间距，避免文字与血条重叠。
+- 属性文字按完整血条背景居中，避免随当前血量变化而偏移。
+- 更新引导同步简体中文、繁体中文和英文。
+
+### English
+- Moved reserve pet breed labels below their health bars with spacing to prevent overlap.
+- Centered the labels beneath the full health bar background so they remain stable as health changes.
+- Updated the in-game guide in Simplified Chinese, Traditional Chinese and English.
+
 ## 6.1.103
 
 ### 中文

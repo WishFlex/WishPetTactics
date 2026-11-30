@@ -2,8 +2,13 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.1.103"
+local UPDATE_VERSION = "6.1.104"
 local entries = {
+    {
+        title = {"备用宠物属性位置", "備用寵物屬性位置", "Reserve pet breed position"},
+        detail = {"战斗备用宠物头像的属性文字移至血条下方，避免重叠。", "戰鬥備用寵物頭像的屬性文字移至血條下方，避免重疊。", "Moved reserve pet breed labels below their health bars to prevent overlap."},
+        action = "guide",
+    },
     {
         title = {"多语言完善", "多語言完善", "Localization improvements"},
         detail = {"补齐同类宠物的繁中译文，统一属性提示翻译，精简备用宠物按钮英文。", "補齊同類寵物的繁中譯文，統一屬性提示翻譯，精簡備用寵物按鈕英文。", "Added the missing Traditional Chinese similar-pet translation, centralized breed text, and shortened the English backup button label."},

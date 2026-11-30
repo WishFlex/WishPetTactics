@@ -3501,7 +3501,9 @@ local function UpdateSingleUnitFrameBreed(unitFrame, owner, slotIndex, isMainHea
 
     local txt = unitFrame.wishBreedText
     local isTooltip = unitFrame.CollectedText and unitFrame.Name
-    local anchorIcon = isTooltip and unitFrame.Name or unitFrame.Icon or unitFrame
+    local anchorIcon = isTooltip and unitFrame.Name
+        or (not isMainHeader and (unitFrame.wishHealthBarBackground or unitFrame.ActualHealthBar))
+        or unitFrame.Icon or unitFrame
     if txt._anchoredTo ~= anchorIcon or txt._isMain ~= isMainHeader then
         txt._anchoredTo = anchorIcon
         txt._isMain = isMainHeader

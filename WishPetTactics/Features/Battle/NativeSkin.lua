@@ -80,6 +80,7 @@ local function SkinUnit(unit, ally, main)
     StyleHealthBar(unit, ally, main)
     local bar = unit.ActualHealthBar
     local background = Border(bar)
+    unit.wishHealthBarBackground = background
     background:SetBackdropColor(0.12, 0.12, 0.14, .18)
     background:ClearAllPoints()
     background:SetWidth(unit.healthBarWidth + 2)
