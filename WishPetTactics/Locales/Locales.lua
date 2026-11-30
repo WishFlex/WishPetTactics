@@ -16,6 +16,9 @@ else
 
     if LOCALE == "zhTW" then
         activeDict = {
+            ["同类宠物"] = "同類寵物",
+            ["可有属性：暂无数据"] = "可有屬性：暫無資料",
+            ["可有属性：共 %d 种"] = "可有屬性：共 %d 種",
             ["快捷菜单"] = "快捷選單",
             ["全部展开"] = "全部展開",
             ["全部收纳"] = "全部收合",
@@ -1115,6 +1118,8 @@ else
         }
     else
         activeDict = {
+            ["可有属性：暂无数据"] = "Possible breeds: no data",
+            ["可有属性：共 %d 种"] = "Possible breeds: %d",
             ["快捷菜单"] = "Quick menu",
             ["[选]"] = "[Sel]",
             ["[已选]"] = "[Selected]",

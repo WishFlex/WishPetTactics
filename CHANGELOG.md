@@ -1,5 +1,19 @@
 # 更新说明 / Changelog
 
+## 6.1.103
+
+### 中文
+- 补齐“同类宠物”的繁体中文精确译文。
+- 将可有属性提示统一到语言表，同步维护简中、繁中和英文。
+- 精简备用宠物按钮英文，降低固定宽度按钮文字拥挤风险。
+- 已检查繁中、英文各 992 个精确键及 485 处字面量翻译调用，三语言模拟、语法及相关回归检查通过；三语言实际游戏内排版尚待验证。
+
+### English
+- Added the missing exact Traditional Chinese translation for similar pets.
+- Centralized possible-breed text in the locale dictionary for Simplified Chinese, Traditional Chinese and English.
+- Shortened the English backup-pet button label to reduce crowding.
+- Validated 992 exact keys per translated language and 485 literal translation calls. Three-locale simulations, syntax checks and relevant regressions passed; in-game layout across all three languages remains unverified.
+
 ## 6.1.102
 
 ### 中文

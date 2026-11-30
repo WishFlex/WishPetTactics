@@ -3368,15 +3368,11 @@ function ns:GetSpeciesBreedSummary(speciesID)
             seen[name] = true
         end
     end
-    local locale = self.locale
     local text
     if #names == 0 then
-        text = locale == "zhCN" and "可有属性：暂无数据"
-            or locale == "zhTW" and "可有屬性：暫無資料" or "Possible breeds: no data"
+        text = self:T("可有属性：暂无数据")
     else
-        local label = locale == "zhCN" and "可有属性：共 %d 种"
-            or locale == "zhTW" and "可有屬性：共 %d 種" or "Possible breeds: %d"
-        text = string.format(label, #names) .. "\n|cff38bdf8" .. table.concat(names, "  ") .. "|r"
+        text = self:TF("可有属性：共 %d 种", #names) .. "\n|cff38bdf8" .. table.concat(names, "  ") .. "|r"
     end
     if speciesID then speciesBreedSummaries[speciesID] = text end
     return text

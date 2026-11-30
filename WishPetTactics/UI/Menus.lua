@@ -673,7 +673,7 @@ function ns:ShowSlotThresholdMenu(anchorCard, slotIndex, targetTeam)
         Theme:HookLocalizedFontString(tipTxt)
         tipTxt:SetText(ns:T("拖动生命条，或输入百分比（40%）／生命值（450）"))
 
-        sm.backupBtn = Theme:CreateFlatButton(sm, 212, 24, ns.locale == "zhTW" and "指定備用寵物和技能" or ns.locale == "zhCN" and "指定备用宠物和技能" or "Configure backup pets and abilities", nil, "LEFT")
+        sm.backupBtn = Theme:CreateFlatButton(sm, 212, 24, ns.locale == "zhTW" and "指定備用寵物和技能" or ns.locale == "zhCN" and "指定备用宠物和技能" or "Backup pets & abilities", nil, "LEFT")
         sm.backupBtn:SetPoint("TOPLEFT", 10, -169)
         sm.backupBtn:SetScript("OnClick", function()
             local team = sm.targetTeam or (ns.db and ns.db.teams and ns.db.teams[ns.db.selectedTeamIdx])

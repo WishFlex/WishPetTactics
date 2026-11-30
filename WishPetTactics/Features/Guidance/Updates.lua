@@ -2,8 +2,15 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.1.102"
+local UPDATE_VERSION = "6.1.103"
 local entries = {
+    {
+        title = {"多语言完善", "多語言完善", "Localization improvements"},
+        detail = {"补齐同类宠物的繁中译文，统一属性提示翻译，精简备用宠物按钮英文。", "補齊同類寵物的繁中譯文，統一屬性提示翻譯，精簡備用寵物按鈕英文。", "Added the missing Traditional Chinese similar-pet translation, centralized breed text, and shortened the English backup button label."},
+        action = "pets",
+    },
+}
+local history = {
     {
         title = {"重置筛选清空搜索", "重設篩選清空搜尋", "Clear search on filter reset"},
         detail = {"重置筛选同时清空对应宠物列表的搜索框，完整与极简模式均支持。", "重設篩選同時清空對應寵物清單的搜尋框，完整與極簡模式皆支援。", "Resetting filters also clears the matching pet list search box in full and minimal modes."},
@@ -14,8 +21,7 @@ local entries = {
         detail = {"战斗悬浮提示显示可有属性种数和列表；当前属性移至宠物名称下方，避免与收集数量重叠。", "戰鬥懸浮提示顯示可有屬性種數與清單；目前屬性移至寵物名稱下方，避免與收藏數量重疊。", "Battle tooltips show possible breeds. The current breed sits below the pet name to avoid overlapping collection counts."},
         action = "guide",
     },
-}
-local history = {
+
     {
         title = {"练级队列批量筛选修正", "練級佇列批次篩選修正", "Bulk leveling queue fix"},
         detail = {"队伍批量入队添加槽位物种的所有未满级宠物；批量入队和导入跳过已有25级宠物的物种。", "隊伍批次入隊新增欄位物種的所有未滿級寵物；批次入隊與匯入跳過已有25級寵物的物種。", "Team shortcuts queue all under-level copies of the slot species. Bulk additions skip species already owned at level 25."},
