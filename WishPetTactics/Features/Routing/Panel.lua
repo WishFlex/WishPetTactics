@@ -59,7 +59,7 @@ end
 local function GetRoutePetSlot(team, slot, cache)
     local petID = team.pets and team.pets[slot]
     local levelingSlot = team.levelingSlot or ns.db.settings.levelingSlot or 2
-    if petID == "LEVELING" or (team.hasLevelingSlot and levelingSlot == slot) then
+    if ns:IsLevelingSlot(team, slot) then
         return LEVELING_ICON, nil, ns:T("经验槽"), false, nil, nil, nil
     end
 

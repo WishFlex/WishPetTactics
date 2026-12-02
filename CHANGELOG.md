@@ -1,5 +1,19 @@
 # 更新说明 / Changelog
 
+## 6.1.105
+
+### 中文
+- 新增双经验槽：可在槽位右键设置或队伍构建窗口中分别开启两个经验槽，最多两个。
+- 两个经验槽按练级队列分配不同的存活宠物，并避开普通槽位已使用的宠物；队列非空但可用宠物不足时显示未就绪。
+- 支持两个经验槽的保存、独立取消、槽位交换、默认宠物恢复及队伍导入导出，兼容已有单经验槽队伍。
+- 新增设置及提示同步简中、繁中、英文。模拟回归、多语言及 Lua 语法检查通过；真实游戏内战后补位和三语言排版仍待验证。
+
+### English
+- Added support for up to two leveling slots, configured independently through slot context menus or the team builder.
+- Each leveling slot receives a different living queued pet, excluding pets used by ordinary slots. Teams are marked unready when a non-empty queue lacks enough eligible pets.
+- Added two-slot persistence, independent toggling, slot swapping, per-slot fallback pets, and team import/export support while preserving compatibility with existing single-slot teams.
+- Localized new settings and notices in Simplified Chinese, Traditional Chinese and English. Mocked regression, localization and Lua syntax checks passed; live post-battle behavior and three-language layouts remain unverified.
+
 ## 6.1.104
 
 ### 中文

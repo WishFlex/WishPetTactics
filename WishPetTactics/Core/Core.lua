@@ -1,5 +1,59 @@
 local ADDON_NAME, ns = ...
 
+-- Multi-slot state is authoritative when present; legacy single-slot teams
+-- continue to work without rewriting their SavedVariables on login.
+function ns:IsLevelingSlot(team, slot)
+    if not team then return false end
+    if team.levelingSlots then return team.levelingSlots[slot] == true end
+    if team.pets and team.pets[slot] == "LEVELING" then return true end
+    if team.slots ~= nil then return team.levelingSlot == slot end
+    return team.hasLevelingSlot and (team.levelingSlot or (self.db and self.db.settings and self.db.settings.levelingSlot) or 2) == slot or false
+end
+
+function ns:GetLevelingSlotCount(team)
+    local count = 0
+    for slot = 1, 3 do if self:IsLevelingSlot(team, slot) then count = count + 1 end end
+    return count
+end
+
+local slotEvaluationOrders = {
+    [0] = {1, 2, 3}, {2, 3, 1}, {1, 3, 2}, {3, 1, 2},
+    {1, 2, 3}, {2, 1, 3}, {1, 2, 3}, {1, 2, 3},
+}
+function ns:GetSlotEvaluationOrder(team)
+    local mask = 0
+    for slot = 1, 3 do if self:IsLevelingSlot(team, slot) then mask = mask + 2 ^ (slot - 1) end end
+    return slotEvaluationOrders[mask]
+end
+
+function ns:SetLevelingSlot(team, slot, enabled)
+    if not team or not slot or slot < 1 or slot > 3 then return false end
+    if enabled and not self:IsLevelingSlot(team, slot) and self:GetLevelingSlotCount(team) >= 2 then
+        if self.PrintError then self:PrintError(self:T("最多只能设置两个经验槽")) end
+        return false
+    end
+    if not team.levelingSlots then
+        local slots = {}
+        for index = 1, 3 do if self:IsLevelingSlot(team, index) then slots[index] = true end end
+        team.levelingSlots = slots
+    end
+    if team.levelingFallback then
+        team.levelingFallbacks = team.levelingFallbacks or {}
+        local old = team.levelingSlot or 2
+        team.levelingFallbacks[old] = team.levelingFallbacks[old] or team.levelingFallback
+        team.levelingFallback = nil
+    end
+    team.levelingSlots[slot] = enabled and true or nil
+    team.hasLevelingSlot, team.levelingSlot = false, nil
+    for index = 1, 3 do
+        if team.levelingSlots[index] then
+            team.hasLevelingSlot = true
+            team.levelingSlot = team.levelingSlot or index
+        end
+    end
+    return true
+end
+
 function ns:GetActiveUIParent()
     if C_PetBattles and C_PetBattles.IsInBattle() and PetBattleFrame then
         return PetBattleFrame
@@ -389,7 +443,8 @@ function ns:AuditTeamPets(team)
 
     local cache = self:GetPetJournalCache()
     local lvSlot = team.levelingSlot or (ns.db and ns.db.settings and ns.db.settings.levelingSlot) or 2
-    local effLv = team.hasLevelingSlot and lvSlot or 0
+    local effLv = 0
+    for slot = 1, 3 do if self:IsLevelingSlot(team, slot) then effLv = effLv + 2 ^ slot end end
     local p1 = team.pets and team.pets[1] or ""
     local p2 = team.pets and team.pets[2] or ""
     local p3 = team.pets and team.pets[3] or ""
@@ -406,7 +461,7 @@ function ns:AuditTeamPets(team)
     local missingList, underLvList, underLvBySlot = nil, nil, nil
 
     for s = 1, 3 do
-        local isLv = (team.hasLevelingSlot and lvSlot == s) or (team.pets and team.pets[s] == "LEVELING")
+        local isLv = ns:IsLevelingSlot(team, s)
         local isRandom = team.randomSlots and team.randomSlots[s] ~= nil
 
         if not isLv and not isRandom then
@@ -716,7 +771,7 @@ local function ImportLoadoutKey(team)
     local parts = {}
     local levelingSlot = team.levelingSlot or 2
     for slot = 1, 3 do
-        local leveling = team.hasLevelingSlot and levelingSlot == slot
+        local leveling = ns:IsLevelingSlot(team, slot)
         local random = team.randomSlots and team.randomSlots[slot] ~= nil
         if leveling or random then
             -- Match IsSamePetLoadout: random families are interchangeable,
@@ -1759,7 +1814,7 @@ function ns:FormatSingleTeamExportString(team, isCurrentSelected, overrideNpcID)
     local tags = {}
 
     for slot = 1, 3 do
-        if team.hasLevelingSlot and (team.levelingSlot or ns.db.settings.levelingSlot or 2) == slot then
+        if ns:IsLevelingSlot(team, slot) then
             tags[slot] = "ZL"
         elseif team.randomSlots and team.randomSlots[slot] ~= nil then
             tags[slot] = "ZR" .. self:ToBase32(team.randomSlots[slot] or 0)
@@ -2056,8 +2111,7 @@ function ns:ParseSingleRematchLine(line, currentGroup, embeddedScript, hasExplic
         local info = self:ParseRematchPetTag(rawTags[s], inlineScript)
         if info then
             if info.isLeveling then
-                newTeam.hasLevelingSlot = true
-                newTeam.levelingSlot = s
+                if not ns:SetLevelingSlot(newTeam, s, true) then return nil end
                 newTeam.slotThresholds[s] = 40
                 newTeam.pets[s] = "LEVELING"
             elseif info.isRandom then
@@ -2091,8 +2145,8 @@ function ns:IsSamePetLoadout(teamA, teamB)
     local hasAnyContent = false
 
     for s = 1, 3 do
-        local isLvA = (teamA.hasLevelingSlot and lvSlotA == s) and true or false
-        local isLvB = (teamB.hasLevelingSlot and lvSlotB == s) and true or false
+        local isLvA = (ns:IsLevelingSlot(teamA, s)) and true or false
+        local isLvB = (ns:IsLevelingSlot(teamB, s)) and true or false
         if isLvA ~= isLvB then return false end
 
         local rndA = teamA.randomSlots and teamA.randomSlots[s]
@@ -2203,6 +2257,8 @@ function ns:OverwriteExistingTeamAt(existIdx, newTeam, deferRefresh, importLooku
     existTeam.randomSlots     = CopyTable(newTeam.randomSlots or {})
     existTeam.hasLevelingSlot = newTeam.hasLevelingSlot and true or false
     existTeam.levelingSlot    = newTeam.levelingSlot or 2
+    existTeam.levelingSlots = newTeam.levelingSlots and CopyTable(newTeam.levelingSlots)
+    existTeam.levelingFallbacks = newTeam.levelingFallbacks and CopyTable(newTeam.levelingFallbacks)
     existTeam.script          = newTeam.script or ""
     existTeam.resolvedPetIDs  = nil
     existTeam._syncedScriptAbilities = nil
@@ -2482,9 +2538,7 @@ local function ReadRematchSlot(self, team, slot, pet, tag, legacyAbilities, lega
         if not abilities then abilities = tagInfo and tagInfo.abilities end
         if tagInfo and tagInfo.isIgnored then return false end
         if tagInfo and tagInfo.isLeveling then
-            if team.hasLevelingSlot then return false end
-            team.hasLevelingSlot = true
-            team.levelingSlot = slot
+            if not ns:SetLevelingSlot(team, slot, true) then return false end
             team.pets[slot] = "LEVELING"
             return true, true
         end

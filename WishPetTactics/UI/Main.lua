@@ -229,8 +229,9 @@ function ns:FinishLoadoutSlotDrag(slot)
         if draft then
             local from = drag.slot
             draft.slots[from], draft.slots[slot] = draft.slots[slot], draft.slots[from]
-            if draft.levelingSlot == from then draft.levelingSlot = slot
-            elseif draft.levelingSlot == slot then draft.levelingSlot = from end
+            local fromLeveling, toLeveling = ns:IsLevelingSlot(draft, from), ns:IsLevelingSlot(draft, slot)
+            ns:SetLevelingSlot(draft, from, false); ns:SetLevelingSlot(draft, slot, false)
+            ns:SetLevelingSlot(draft, from, toLeveling); ns:SetLevelingSlot(draft, slot, fromLeveling)
             self:RefreshHomeView()
         elseif self.AutoRouting:SwapLoadoutPets(drag.slot, slot, drag.petID) then
             self:RefreshHomeView()
@@ -270,7 +271,10 @@ function ns:DropPetIntoSlot(slotIndex, explicitPetID, fromQueue, suppressFeedbac
         return false
     end
     local team = self.db.teams[self.db.selectedTeamIdx]
-    local oldLevelingSlot = team and team.hasLevelingSlot and (team.levelingSlot or 2)
+    local oldLevelingSlot = team and ns:IsLevelingSlot(team, slotIndex) and slotIndex
+    if fromQueue and not oldLevelingSlot and ns:GetLevelingSlotCount(team) >= 2 then
+        self:PrintError(self:T("最多只能设置两个经验槽")); return false
+    end
     if fromQueue and (not team or not self.Leveling:IsPetInQueue(petID)) then return false end
     if fromQueue then
         for other = 1, 3 do
@@ -319,13 +323,10 @@ function ns:DropPetIntoSlot(slotIndex, explicitPetID, fromQueue, suppressFeedbac
     end
 
     if fromQueue then
-        if oldLevelingSlot and oldLevelingSlot ~= slotIndex then
-            self.Leveling:RestoreSlotFallback(team, oldLevelingSlot, oldFallback or {})
-            self:MarkHomeSlotChanged(oldLevelingSlot)
-        end
-        team.hasLevelingSlot, team.levelingSlot = true, slotIndex
+        self:SetLevelingSlot(team, slotIndex, true)
     elseif oldLevelingSlot == slotIndex then
-        team.hasLevelingSlot, team.levelingFallback = false, nil
+        self:SetLevelingSlot(team, slotIndex, false)
+        if team.levelingFallbacks then team.levelingFallbacks[slotIndex] = nil end
     end
     if team and team.randomSlots then team.randomSlots[slotIndex] = nil end
     self:MarkHomeSlotChanged(slotIndex)
@@ -671,7 +672,7 @@ function ns:UpdateHeaderToolButtons()
             if ns.staging and ns.staging.isDirty then
                 local lvSlot = team.levelingSlot or (ns.db and ns.db.settings.levelingSlot) or 2
                 for s = 1, 3 do
-                    local isLv = (team.hasLevelingSlot and lvSlot == s)
+                    local isLv = (ns:IsLevelingSlot(team, s))
                     if not isLv then
                         local pID = C_PetJournal.GetPetLoadOutInfo(s)
                         if pID then

@@ -714,11 +714,13 @@ function ns:ShowSlotThresholdMenu(anchorCard, slotIndex, targetTeam)
             local curTh = ns:GetSlotThreshold(team, sIdx)
             local isLv = false
             if draft then
-                isLv = (draft.levelingSlot == sIdx)
+                isLv = (ns:IsLevelingSlot(draft, sIdx))
             elseif team then
-                isLv = (team.hasLevelingSlot and (team.levelingSlot or 2) == sIdx) and true or false
+                isLv = (ns:IsLevelingSlot(team, sIdx)) and true or false
             else
-                isLv = (ns.db and ns.db.settings and ns.db.settings.standaloneLevelingSlot == sIdx) and true or false
+                local settings = ns.db and ns.db.settings
+                isLv = settings and (settings.standaloneLevelingConfig and ns:IsLevelingSlot(settings.standaloneLevelingConfig, sIdx)
+                    or not settings.standaloneLevelingConfig and settings.standaloneLevelingSlot == sIdx) or false
             end
             self.lvSwitch:SetState(isLv)
 
@@ -766,85 +768,65 @@ function ns:ShowSlotThresholdMenu(anchorCard, slotIndex, targetTeam)
         end
 
         sm.lvSwitch:SetScript("OnClick", function()
-            local sIdx = sm.slotIndex
-            if not sIdx or InCombatLockdown() or (C_PetBattles and C_PetBattles.IsInBattle()) then return end
+            local slot = sm.slotIndex
+            if not slot or InCombatLockdown() or (C_PetBattles and C_PetBattles.IsInBattle()) then return end
             local active = ns.db and ns.db.teams and ns.db.teams[ns.db.selectedTeamIdx]
-            if sm.targetTeam and sm.targetTeam ~= active then
-                local team = sm.targetTeam
-                local oldSlot = team.hasLevelingSlot and (team.levelingSlot or 2)
-                if oldSlot then
-                    local fallback = team.levelingFallback
-                    team.pets = team.pets or {}
-                    team.speciesLoadout = team.speciesLoadout or {}
-                    team.abilities = team.abilities or {}
-                    team.pets[oldSlot] = fallback and fallback.petID or nil
-                    team.speciesLoadout[oldSlot] = fallback and fallback.speciesID or 0
-                    team.abilities[oldSlot] = fallback and fallback.abilities or {0, 0, 0}
-                    team.hasLevelingSlot, team.levelingFallback = false, nil
-                end
-                if oldSlot ~= sIdx then
-                    ns.Leveling:CaptureSlotFallback(team, sIdx, true)
-                    team.hasLevelingSlot, team.levelingSlot = true, sIdx
-                    team.pets = team.pets or {}
-                    team.speciesLoadout = team.speciesLoadout or {}
-                    team.pets[sIdx], team.speciesLoadout[sIdx] = "LEVELING", 0
-                end
-                sm:UpdateThresholdVisuals()
-                if ns.RefreshAllUI then ns:RefreshAllUI() end
-                return
-            end
-            local f = ns.MainFrame
-            local draft = f and f.compactDraft
-            if draft then
-                if draft.levelingSlot == sIdx then
-                    draft.levelingSlot = nil
-                else
-                    draft.levelingSlot = sIdx
-                    if ns.db and ns.db.settings then ns.db.settings.levelingSlot = sIdx end
-                    ns.Leveling:FillRandomUnleveledPetForSlot(sIdx, true)
-                end
-                sm:UpdateThresholdVisuals()
-                RefreshPetDrawerAndUI(false)
-                return
-            end
-            local team = MenuTeam()
-            if not team and ns.db and ns.db.teams and #ns.db.teams > 0 then
-                ns.db.selectedTeamIdx = 1
-                team = ns.db.teams[1]
-            end
-            if not team then
-                if ns.db and ns.db.settings then
-                    if ns.db.settings.standaloneLevelingSlot == sIdx then
-                        ns.db.settings.standaloneLevelingSlot = nil
-                    else
-                        ns.db.settings.standaloneLevelingSlot = sIdx
-                        ns.db.settings.levelingSlot = sIdx
-                        ns.Leveling:FillRandomUnleveledPetForSlot(sIdx, true)
-                    end
-                end
-                sm:UpdateThresholdVisuals()
-                RefreshPetDrawerAndUI(false)
-                return
-            end
-            ns:EnsureTeamBackup()
-            local oldSlot = team.hasLevelingSlot and (team.levelingSlot or 2)
-            local oldFallback = team.levelingFallback
-            if oldSlot == sIdx then
-                ns.Leveling:RestoreSlotFallback(team, sIdx)
-                team.hasLevelingSlot, team.levelingFallback = false, nil
+            local draft = ns.MainFrame and ns.MainFrame.compactDraft
+            if draft and not sm.targetTeam then
+                local enabled = not ns:IsLevelingSlot(draft, slot)
+                if not ns:SetLevelingSlot(draft, slot, enabled) then return end
+                if enabled then ns.Leveling:FillRandomUnleveledPetForSlot(slot, true) end
             else
-                local changed = ns.staging.changedSlots and ns.staging.changedSlots[sIdx]
-                ns.Leveling:CaptureSlotFallback(team, sIdx, team.explicitSlots and not changed)
-                if oldSlot then ns.Leveling:RestoreSlotFallback(team, oldSlot, oldFallback or {}) end
-                team.hasLevelingSlot, team.levelingSlot = true, sIdx
-                ns.db.settings.levelingSlot = sIdx
-                ns.Leveling:FillRandomUnleveledPetForSlot(sIdx, true)
+                local team = sm.targetTeam or active
+                if not team then
+                    local settings = ns.db and ns.db.settings
+                    if not settings then return end
+                    local config = settings.standaloneLevelingConfig or {
+                        hasLevelingSlot = settings.standaloneLevelingSlot ~= nil,
+                        levelingSlot = settings.standaloneLevelingSlot,
+                    }
+                    settings.standaloneLevelingConfig = config
+                    local enabled = not ns:IsLevelingSlot(config, slot)
+                    if not ns:SetLevelingSlot(config, slot, enabled) then return end
+                    settings.standaloneLevelingSlot = config.hasLevelingSlot and config.levelingSlot or nil
+                    if enabled then ns.Leveling:FillRandomUnleveledPetForSlot(slot, true) end
+                    sm:UpdateThresholdVisuals(); RefreshPetDrawerAndUI(false); return
+                end
+                local enabled = not ns:IsLevelingSlot(team, slot)
+                if enabled and ns:GetLevelingSlotCount(team) >= 2 then
+                    ns:PrintError(ns:T("最多只能设置两个经验槽")); return
+                end
+                if team == active then ns:EnsureTeamBackup() end
+                if enabled then
+                    ns.Leveling:CaptureSlotFallback(team, slot, team ~= active or team.explicitSlots and
+                        not (ns.staging.changedSlots and ns.staging.changedSlots[slot]))
+                end
+                if not ns:SetLevelingSlot(team, slot, enabled) then return end
+                if enabled and team.randomSlots then team.randomSlots[slot] = nil end
+                if team ~= active then
+                    local fallback = team.levelingFallbacks and team.levelingFallbacks[slot]
+                    team.pets, team.speciesLoadout, team.abilities = team.pets or {}, team.speciesLoadout or {}, team.abilities or {}
+                    team.pets[slot] = enabled and "LEVELING" or fallback and fallback.petID
+                    team.speciesLoadout[slot] = enabled and 0 or fallback and fallback.speciesID or 0
+                    if not enabled then team.abilities[slot] = fallback and fallback.abilities or {0,0,0} end
+                else
+                    if enabled then ns.Leveling:FillRandomUnleveledPetForSlot(slot, true)
+                    else
+                        ns.Leveling:RestoreSlotFallback(team, slot)
+                        if team.pets and team.pets[slot] == "LEVELING" then
+                            local fallback = team.levelingFallbacks and team.levelingFallbacks[slot]
+                            team.pets[slot] = fallback and fallback.petID
+                            team.speciesLoadout[slot] = fallback and fallback.speciesID or 0
+                        end
+                    end
+                    ns:MarkHomeSlotChanged(slot)
+                    ns.staging.isDirty = true
+                end
+                if not enabled and team.levelingFallbacks then team.levelingFallbacks[slot] = nil end
             end
-            if oldSlot then ns:MarkHomeSlotChanged(oldSlot) end
-            ns:MarkHomeSlotChanged(sIdx)
-            ns.staging.isDirty = true
             sm:UpdateThresholdVisuals()
             RefreshPetDrawerAndUI(false)
+            if ns.RefreshAllUI then ns:RefreshAllUI() end
         end)
 
         sm.hpSwitch:SetScript("OnClick", function()
@@ -2607,12 +2589,6 @@ function ns:ShowTeamBuilderModal(routeKey, defaultGroup, editTeamIndex)
             -- dragging a pet from the queue must not change an ordinary slot.
             if st.isLeveling then
                 st.randomType = nil
-                for k = 1, 3 do
-                    if k ~= slotIdx and self.builderState.slots[k].isLeveling then
-                        self.builderState.slots[k].isLeveling = false
-                        self.builderState.slots[k].petID = nil
-                    end
-                end
                 st.isLeveling = true
                 st.petID = "LEVELING"
                 st.speciesID = 0
@@ -2771,11 +2747,10 @@ function ns:ShowTeamBuilderModal(routeKey, defaultGroup, editTeamIndex)
                 local st = bm.builderState.slots[s]
                 if button == "RightButton" then
                     st.randomType = nil
-                    for k = 1, 3 do
-                        if k ~= s and bm.builderState.slots[k].isLeveling then
-                            bm.builderState.slots[k].isLeveling = false
-                            bm.builderState.slots[k].petID = nil
-                        end
+                    local count = 0
+                    for k = 1, 3 do if bm.builderState.slots[k].isLeveling then count = count + 1 end end
+                    if not st.isLeveling and count >= 2 then
+                        ns:PrintError(ns:T("最多只能设置两个经验槽")); return
                     end
                     st.isLeveling = not st.isLeveling
                     if st.isLeveling then
@@ -2885,6 +2860,8 @@ function ns:ShowTeamBuilderModal(routeKey, defaultGroup, editTeamIndex)
 
                 local oldLevelingSlot = editTeam.hasLevelingSlot and editTeam.levelingSlot
                 local oldFallback = editTeam.levelingFallback
+                local oldFallbacks = editTeam.levelingFallbacks or {}
+                editTeam.levelingFallbacks = {}
                 editTeam.levelingFallback = nil
                 editTeam.pets            = { nil, nil, nil }
                 editTeam.speciesLoadout  = { 0, 0, 0 }
@@ -2892,6 +2869,7 @@ function ns:ShowTeamBuilderModal(routeKey, defaultGroup, editTeamIndex)
                 editTeam.slotThresholds  = editTeam.slotThresholds or { [1] = 0, [2] = 0, [3] = 0 }
                 editTeam.randomSlots     = {}
                 editTeam.hasLevelingSlot = false
+                editTeam.levelingSlots = {}
 
                 for s = 1, 3 do
                     local st = bm.builderState.slots[s]
@@ -2899,9 +2877,8 @@ function ns:ShowTeamBuilderModal(routeKey, defaultGroup, editTeamIndex)
                     if st.randomType ~= nil then
                         editTeam.randomSlots[s] = st.randomType
                     elseif st.isLeveling then
-                        editTeam.hasLevelingSlot = true
-                        editTeam.levelingSlot = s
-                        if s == oldLevelingSlot then editTeam.levelingFallback = oldFallback end
+                        ns:SetLevelingSlot(editTeam, s, true)
+                        editTeam.levelingFallbacks[s] = oldFallbacks[s] or (s == oldLevelingSlot and oldFallback or nil)
                         if (editTeam.slotThresholds[s] or 0) <= 0 then
                             editTeam.slotThresholds[s] = 40
                         end
@@ -2987,8 +2964,7 @@ function ns:ShowTeamBuilderModal(routeKey, defaultGroup, editTeamIndex)
             for s = 1, 3 do
                 local st = bm.builderState.slots[s]
                 if st.isLeveling then
-                    newTeam.hasLevelingSlot = true
-                    newTeam.levelingSlot = s
+                    ns:SetLevelingSlot(newTeam, s, true)
                     newTeam.slotThresholds[s] = 40
                     newTeam.pets[s] = "LEVELING"
                 elseif st.speciesID and st.speciesID > 0 then
@@ -3186,7 +3162,7 @@ function ns:ShowTeamBuilderModal(routeKey, defaultGroup, editTeamIndex)
             local st = bm.builderState.slots[s]
             st.randomType = editTeam.randomSlots and editTeam.randomSlots[s]
             st.threshold = ns:GetSlotThreshold(editTeam, s)
-            local isLv = (editTeam.hasLevelingSlot and lvSlot == s) or (editTeam.pets and editTeam.pets[s] == "LEVELING")
+            local isLv = ns:IsLevelingSlot(editTeam, s)
             if isLv then
                 st.randomType = nil
                 st.isLeveling = true

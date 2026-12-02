@@ -1081,7 +1081,7 @@ function ns.Leveling:MovePetToQueueFront(petID)
     local team = ns.db.teams and ns.db.teams[ns.db.selectedTeamIdx]
     if team and team.hasLevelingSlot and not (ns.staging and ns.staging.isDirty)
         and not InCombatLockdown() and not (C_PetBattles and C_PetBattles.IsInBattle()) then
-        self:AssignTopPetToLevelingSlot(team.levelingSlot)
+        self:AssignTopPetToLevelingSlot()
     end
     return true
 end
@@ -1410,7 +1410,7 @@ function ns.Leveling:ReorderQueueByDrag(sourcePetID, targetPetID, insertAfter, k
 
     local team = ns.db and ns.db.teams and ns.db.teams[ns.db.selectedTeamIdx]
     if team and team.hasLevelingSlot and not (ns.staging and ns.staging.isDirty) then
-        self:AssignTopPetToLevelingSlot(team.levelingSlot)
+        self:AssignTopPetToLevelingSlot()
     end
     return true
 end
@@ -1453,7 +1453,7 @@ end
 function ns.Leveling:RefreshSelectedSlot()
     local team = ns.db and ns.db.teams[ns.db.selectedTeamIdx]
     if team and team.hasLevelingSlot and (not ns.staging.isDirty or self:GetManualQueueCount() == 0) then
-        self:AssignTopPetToLevelingSlot(team.levelingSlot)
+        self:AssignTopPetToLevelingSlot()
     end
 end
 
@@ -1467,7 +1467,8 @@ function ns.Leveling:CaptureSlotFallback(team, slot, fromSaved)
         petID, a1, a2, a3 = C_PetJournal.GetPetLoadOutInfo(slot)
     end
     local speciesID = petID and petID ~= "LEVELING" and C_PetJournal.GetPetInfoByPetID(petID)
-    team.levelingFallback = {
+    team.levelingFallbacks = team.levelingFallbacks or {}
+    team.levelingFallbacks[slot] = {
         petID = speciesID and petID or nil,
         speciesID = speciesID or 0,
         abilities = {a1 or 0, a2 or 0, a3 or 0},
@@ -1475,7 +1476,8 @@ function ns.Leveling:CaptureSlotFallback(team, slot, fromSaved)
 end
 
 function ns.Leveling:GetSlotFallback(team, slot, usedPets, fallback)
-    fallback = fallback or team.levelingFallback
+    fallback = fallback or (team.levelingFallbacks and team.levelingFallbacks[slot])
+        or (slot == team.levelingSlot and team.levelingFallback)
     if not fallback then
         -- Legacy teams may still have an ordinary pet recorded in the slot.
         local saved = team.pets and team.pets[slot]
@@ -1654,7 +1656,7 @@ function ns.Leveling:FillRandomUnleveledPetForSlot(customSlot, showFeedback)
 
     if assignedPetID then
         local draft = ns.MainFrame and ns.MainFrame.compactDraft
-        if draft and draft.levelingSlot == slot then
+        if draft and ns:IsLevelingSlot(draft, slot) then
             local spID = C_PetJournal.GetPetInfoByPetID(assignedPetID)
             local ids = spID and ns:GetSortedPetAbilities(spID)
             if ids then
@@ -1675,42 +1677,60 @@ function ns.Leveling:FillRandomUnleveledPetForSlot(customSlot, showFeedback)
 end
 
 -- 仅遍历手动练级队列选出最高优先级存活宠物，避免扫描整本图鉴。
+function ns.Leveling:FindQueuePet(usedPets)
+    for _, item in ipairs(self:GetQueue()) do
+        local id = item.petID
+        if id and not item.isDead and not (usedPets and usedPets[id]) then
+            local hp = C_PetJournal.GetPetStats(id)
+            if hp and hp > 0 then return id end
+        end
+    end
+end
+
 function ns.Leveling:AssignTopPetToLevelingSlot(customSlot)
     if InCombatLockdown() or (C_PetBattles and C_PetBattles.IsInBattle()) then return nil end
     local team = ns.db.teams[ns.db.selectedTeamIdx]
-    local slot = customSlot or (team and team.levelingSlot) or ns.db.settings.levelingSlot or 2
-    if self:PruneManualQueue() == 0 then
-        if team and team.hasLevelingSlot and slot == (team.levelingSlot or ns.db.settings.levelingSlot or 2) then
-            return self:RestoreSlotFallback(team, slot)
-        end
-        return nil
-    end
-
-    local teamPets = team and team.pets
-    local otherPet1 = teamPets and teamPets[slot == 1 and 2 or 1]
-    local otherPet2 = teamPets and teamPets[slot == 3 and 2 or 3]
-    local bestPetID = nil
-
-    -- 直接复用已缓存且按规则排好序的 GetQueue() 结果，O(1) 取出首位存活宠物，避免重复扫描整条队列
-    for _, item in ipairs(self:GetQueue()) do
-        local pid = item.petID
-        if pid and not item.isDead and pid ~= otherPet1 and pid ~= otherPet2 then
-            local hp = C_PetJournal.GetPetStats(pid)
-            if hp and hp > 0 then
-                bestPetID = pid
-                break
+    if not customSlot then
+        local used, first = {}, nil
+        for slot = 1, 3 do
+            if not ns:IsLevelingSlot(team, slot) then
+                local id = C_PetJournal.GetPetLoadOutInfo(slot)
+                if id then used[id] = true end
             end
         end
-    end
-
-    if bestPetID then
-        local currentPetID = C_PetJournal.GetPetLoadOutInfo(slot)
-        if currentPetID ~= bestPetID then
-            ns.AutoRouting:EquipPetAndSyncSkills(slot, bestPetID)
+        for slot = 1, 3 do
+            if ns:IsLevelingSlot(team, slot) then
+                local id = self:PruneManualQueue() > 0 and self:FindQueuePet(used) or nil
+                if id then
+                    used[id] = true
+                    if C_PetJournal.GetPetLoadOutInfo(slot) ~= id then
+                        ns.AutoRouting:EquipPetAndSyncSkills(slot, id)
+                    end
+                    first = first or id
+                elseif self:PruneManualQueue() == 0 then
+                    local fallback = self:RestoreSlotFallback(team, slot)
+                    if fallback then used[fallback] = true; first = first or fallback end
+                end
+            end
         end
-        return bestPetID
+        return first
     end
-    return nil
+    local slot, used = customSlot, {}
+    for other = 1, 3 do
+        if other ~= slot then
+            local live = C_PetJournal.GetPetLoadOutInfo(other)
+            if live then used[live] = true end
+            local saved = team and team.pets and team.pets[other]
+            if saved and saved ~= "LEVELING" then used[saved] = true end
+        end
+    end
+    if self:PruneManualQueue() == 0 then
+        if ns:IsLevelingSlot(team, slot) then return self:RestoreSlotFallback(team, slot) end
+        return nil
+    end
+    local id = self:FindQueuePet(used)
+    if id and C_PetJournal.GetPetLoadOutInfo(slot) ~= id then ns.AutoRouting:EquipPetAndSyncSkills(slot, id) end
+    return id
 end
 
 -- ==================== 3. 目标换队与无目标全天候自动顺延准备引擎 ====================
@@ -1934,9 +1954,11 @@ function ns.AutoRouting:SwapLoadoutPets(source, target, petID)
     ns:MarkHomeSlotChanged(target)
     local team = ns.db.teams[ns.db.selectedTeamIdx]
     if team then
-        local levelingSlot = team.levelingSlot or ns.db.settings.levelingSlot or 2
-        if team.hasLevelingSlot and (levelingSlot == source or levelingSlot == target) then
-            team.levelingSlot = (levelingSlot == source) and target or source
+        local sourceLeveling, targetLeveling = ns:IsLevelingSlot(team, source), ns:IsLevelingSlot(team, target)
+        ns:SetLevelingSlot(team, source, false); ns:SetLevelingSlot(team, target, false)
+        ns:SetLevelingSlot(team, source, targetLeveling); ns:SetLevelingSlot(team, target, sourceLeveling)
+        if team.levelingFallbacks then
+            team.levelingFallbacks[source], team.levelingFallbacks[target] = team.levelingFallbacks[target], team.levelingFallbacks[source]
         end
         if team.slotThresholds then
             team.slotThresholds[source], team.slotThresholds[target] = team.slotThresholds[target], team.slotThresholds[source]
@@ -1962,7 +1984,7 @@ local function ResolveRandomSlots(team, levelingSlot, usedPets, requireHealthy, 
     selected = selected or {}
     for slot = 1, 3 do
         local family = team.randomSlots and team.randomSlots[slot]
-        if family ~= nil and not selected[slot] and not (team.hasLevelingSlot and slot == levelingSlot) then
+        if family ~= nil and not selected[slot] and not (ns:IsLevelingSlot(team, slot)) then
             slots[#slots + 1] = { index = slot, family = tonumber(family) or 0 }
         end
     end
@@ -2063,13 +2085,15 @@ function ns.AutoRouting:CanTeamFight(team, requireHealthy, evaluation)
     local lvSlot = team.levelingSlot or ns.db.settings.levelingSlot or 2
     local levelingActive = team.hasLevelingSlot and ns.Leveling:GetManualQueueCount() > 0
 
-    for slot = 1, 3 do
+    for _, slot in ipairs(ns:GetSlotEvaluationOrder(team)) do
         local slotTh = ns:GetSlotThreshold(team, slot)
 
-        if team.hasLevelingSlot and slot == lvSlot then
-            if levelingActive and not ns.Leveling:HasLivingQueuePet(evaluation) then
-                return false, ns:ForumText("经验槽：没有存活的练级宠物", "經驗槽：沒有存活的練級寵物", "Leveling slot: no living queue pet")
-            elseif not levelingActive then
+        if ns:IsLevelingSlot(team, slot) then
+            if levelingActive then
+                local id = ns.Leveling:FindQueuePet(scratchUsedPets)
+                if not id then return false, ns:T("经验槽：没有足够的不同存活练级宠物") end
+                scratchUsedPets[id] = true
+            else
                 local petID = ns.Leveling:GetSlotFallback(team, slot, scratchUsedPets)
                 if petID then
                     local hp, maxHp = C_PetJournal.GetPetStats(petID)
@@ -2134,7 +2158,7 @@ function ns.AutoRouting:CanTeamFight(team, requireHealthy, evaluation)
     if team.randomSlots and next(team.randomSlots) then
         local randomPets = ResolveRandomSlots(team, lvSlot, scratchUsedPets, requireHealthy, nil, evaluation)
         for slot = 1, 3 do
-            if team.randomSlots[slot] ~= nil and not (team.hasLevelingSlot and slot == lvSlot) and not randomPets[slot] then
+            if team.randomSlots[slot] ~= nil and not (ns:IsLevelingSlot(team, slot)) and not randomPets[slot] then
                 return false, ns:ForumText("随机槽：没有符合类型和血量要求的宠物", "隨機欄位：沒有符合類型與血量要求的寵物", "Random slot: no eligible pet of the required type and health")
             end
         end
@@ -2208,9 +2232,8 @@ function ns.AutoRouting:ApplyTeamData(team, requireHealthyRandom, evaluation, de
 
     for slot = 1, 3 do
         local slotTh = ns:GetSlotThreshold(team, slot)
-        if team.hasLevelingSlot and slot == lvSlot then
-            local lvPetID = ns.Leveling:AssignTopPetToLevelingSlot(slot)
-            if lvPetID then applyUsedPetsScratch[lvPetID] = true end
+        if ns:IsLevelingSlot(team, slot) then
+            -- Reserve ordinary and random pets before planning leveling slots.
         elseif not (team.randomSlots and team.randomSlots[slot] ~= nil) then
             local savedPetID = team.pets and team.pets[slot]
             local targetSpeciesID = (team.speciesLoadout and team.speciesLoadout[slot]) or 0
@@ -2277,19 +2300,33 @@ function ns.AutoRouting:ApplyTeamData(team, requireHealthyRandom, evaluation, de
         -- A queue pet may have taken a candidate between the readiness check and loading.
         for slot = 1, 3 do
             if team.randomSlots and team.randomSlots[slot] ~= nil and not randomPets[slot]
-                and not (team.hasLevelingSlot and slot == lvSlot) then
+                and not (ns:IsLevelingSlot(team, slot)) then
                 randomPets = ResolveRandomSlots(team, lvSlot, applyUsedPetsScratch, false, randomPets, evaluation)
                 break
             end
         end
     end
     randomPetsByTeam[team] = randomPets
+    for slot = 1, 3 do
+        if ns:IsLevelingSlot(team, slot) then
+            local id, abilities
+            if ns.Leveling:GetManualQueueCount() > 0 then
+                id = ns.Leveling:FindQueuePet(applyUsedPetsScratch)
+            else
+                id, abilities = ns.Leveling:GetSlotFallback(team, slot, applyUsedPetsScratch)
+                if id and (C_PetJournal.GetPetStats(id) or 0) <= 0 then id = nil end
+                id = id or ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, false, ns:GetSlotThreshold(team, slot))
+            end
+            plannedPets[slot], plannedAbilities[slot] = id, abilities
+            if id then applyUsedPetsScratch[id] = true end
+        end
+    end
     local missingRandomSlots = {}
     for slot = 1, 3 do
-        local randomSlot = team.randomSlots and team.randomSlots[slot] ~= nil and not (team.hasLevelingSlot and slot == lvSlot)
+        local randomSlot = team.randomSlots and team.randomSlots[slot] ~= nil and not (ns:IsLevelingSlot(team, slot))
         local petID = randomSlot and randomPets[slot] or plannedPets[slot]
         local restored = restoredLoadout and restoredLoadout[slot]
-        local leveling = team.hasLevelingSlot and slot == lvSlot
+        local leveling = ns:IsLevelingSlot(team, slot)
         if restored and not leveling then petID = restored.petID end
         if petID then
             local abilities = restored and restored.abilities or plannedAbilities[slot] or not randomSlot and team.abilities and team.abilities[slot] or nil
@@ -2304,6 +2341,8 @@ function ns.AutoRouting:ApplyTeamData(team, requireHealthyRandom, evaluation, de
                     end
                 end)
             end
+        elseif leveling and ns.Leveling:GetManualQueueCount() > 0 then
+            self:ClearLoadoutSlot(slot)
         elseif randomSlot then
             missingRandomSlots[#missingRandomSlots + 1] = slot
         elseif (team.explicitSlots or restored) and not leveling then
@@ -2573,7 +2612,7 @@ function ns.AutoRouting:IsCurrentLoadoutHealthyAndReady(team)
         if not ns:IsPetHealthyForLoadout(hp, maxHp, slotTh) then
             return false
         end
-        if team.hasLevelingSlot and slot == lvSlot then
+        if ns:IsLevelingSlot(team, slot) then
             if levelingActive then
                 if not ns.Leveling:IsPetInQueue(petID) then return false end
             else
@@ -5705,7 +5744,7 @@ engineFrame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
             if not InCombatLockdown() and not IsInRestrictedCombatInstance() and not (C_PetBattles and C_PetBattles.IsInBattle()) then
                 local team = ns.db and ns.db.teams[ns.db.selectedTeamIdx]
                 if team and team.hasLevelingSlot and ns.Leveling:GetManualQueueCount() == 0 then
-                    ns.Leveling:RestoreSlotFallback(team, team.levelingSlot or ns.db.settings.levelingSlot or 2)
+                    ns.Leveling:AssignTopPetToLevelingSlot()
                 end
                 ThrottledEnsurePrepared(0.4)
             end

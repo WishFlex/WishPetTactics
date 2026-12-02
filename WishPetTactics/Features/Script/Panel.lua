@@ -390,7 +390,7 @@ local function GetSlotActiveThreeAbilities(team, slot)
     end
 
     local lvSlot = (team and team.levelingSlot) or (ns.db and ns.db.settings.levelingSlot) or 2
-    if team and team.hasLevelingSlot and lvSlot == slot then
+    if team and ns:IsLevelingSlot(team, slot) then
         return 0, 0, 0
     end
 

@@ -170,9 +170,14 @@ function ns:SaveStagingToCurrentTeam()
     local changed = ns.staging.changedSlots or {}
     local queueActive = team.hasLevelingSlot and ns.Leveling:GetManualQueueCount() > 0
     for s = 1, 3 do
-        if team.hasLevelingSlot and lvSlot == s then
-            if not team.levelingFallback then ns.Leveling:CaptureSlotFallback(team, s, true) end
-            if not queueActive and changed[s] and team.levelingFallback.petID then
+        if ns:IsLevelingSlot(team, s) then
+            if not (team.levelingFallbacks and team.levelingFallbacks[s]) then
+                if team.levelingFallback and s == team.levelingSlot then
+                    team.levelingFallbacks = team.levelingFallbacks or {}
+                    team.levelingFallbacks[s] = team.levelingFallback
+                else ns.Leveling:CaptureSlotFallback(team, s, true) end
+            end
+            if not queueActive and changed[s] and team.levelingFallbacks[s].petID then
                 ns.Leveling:CaptureSlotFallback(team, s)
             end
             team.pets[s] = "LEVELING"
@@ -201,7 +206,7 @@ function ns:SaveStagingToCurrentTeam()
     ns.staging.changedSlots = nil
     ns.staging.backupSlotDefaults = nil
     ns.staging.backupLoadout = nil
-    if team.hasLevelingSlot and not inBattle then ns.Leveling:AssignTopPetToLevelingSlot(lvSlot) end
+    if team.hasLevelingSlot and not inBattle then ns.Leveling:AssignTopPetToLevelingSlot() end
     if ns.TeamMatrixModal then ns.TeamMatrixModal._treeDirty = true end
     if ns.RefreshAllUI then ns:RefreshAllUI() end
     if ns.ShowUIFeedback then ns:ShowUIFeedback(ns:UXText("saved")) end
@@ -219,6 +224,8 @@ function ns:RestoreHomeTeamBackup()
         team.randomSlots     = CopyTable(b.randomSlots or {})
         team.hasLevelingSlot = b.hasLevelingSlot and true or false
         team.levelingSlot    = b.levelingSlot or 2
+        team.levelingSlots = b.levelingSlots and CopyTable(b.levelingSlots)
+        team.levelingFallbacks = b.levelingFallbacks and CopyTable(b.levelingFallbacks)
         team.slotThresholds  = CopyTable(b.slotThresholds or { [1] = 0, [2] = 0, [3] = 0 })
         team.levelingFallback = b.levelingFallback and CopyTable(b.levelingFallback)
         ns.staging.revertLoadout = ns.staging.backupLoadout
@@ -1196,7 +1203,7 @@ end
 -- O(1) 极速读取列表槽位图标与系别水印（直接解包 packedPet 整数缓存，零 API 调用）
 local function GetTeamSlotIconFast(team, slot, isCurrentTeam)
     local lvSlot = team.levelingSlot or (ns.db and ns.db.settings.levelingSlot) or 2
-    if (team.hasLevelingSlot and lvSlot == slot) or (team.pets and team.pets[s or slot] == "LEVELING") then
+    if ns:IsLevelingSlot(team, slot) then
         return true, "Interface\\Icons\\INV_Pet_Achievement_RaiseAPetLevel_25", nil, false
     end
 
@@ -1238,7 +1245,7 @@ end
 -- 仅在鼠标悬停或点击宠物小图标时按需生成完整 3D 详情卡数据
 local function GetTeamSlotPetData(team, slot, isCurrentTeam)
     local lvSlot = team.levelingSlot or (ns.db and ns.db.settings.levelingSlot) or 2
-    if (team.hasLevelingSlot and lvSlot == slot) or (team.pets and team.pets[slot] == "LEVELING") then
+    if ns:IsLevelingSlot(team, slot) then
         return true, "Interface\\Icons\\INV_Pet_Achievement_RaiseAPetLevel_25", nil, nil, false
     end
 
@@ -2075,7 +2082,7 @@ function ns:RefreshLoadoutCabin()
 
     for slot = 1, 3 do
         local card = f.loadoutCards[slot]
-        local isLevelingSlot = (team and team.hasLevelingSlot and lvSlot == slot) and true or false
+        local isLevelingSlot = (team and ns:IsLevelingSlot(team, slot)) and true or false
         local isRandomSlot   = (not (ns.staging and ns.staging.isDirty)) and (team and team.randomSlots and team.randomSlots[slot] ~= nil)
         local targetSpID     = (team and team.speciesLoadout and tonumber(team.speciesLoadout[slot])) or 0
         local isMissingSlot  = (not (ns.staging and ns.staging.isDirty)) and (not isLevelingSlot) and (not isRandomSlot) and (targetSpID > 0) and (not ns:IsSpeciesCollected(targetSpID))

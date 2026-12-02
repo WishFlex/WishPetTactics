@@ -202,7 +202,7 @@ end
 
 function ns:ShowSlotBackups(team, slot)
     if not team or not slot then return end
-    if team.hasLevelingSlot and (team.levelingSlot or 2) == slot or team.randomSlots and team.randomSlots[slot] ~= nil then
+    if ns:IsLevelingSlot(team, slot) or team.randomSlots and team.randomSlots[slot] ~= nil then
         self:ShowUIFeedback(L("经验槽和随机槽不能设置备用宠物", "經驗槽和隨機槽不能設定備用寵物", "Backups are unavailable for leveling or random slots"))
         return
     end

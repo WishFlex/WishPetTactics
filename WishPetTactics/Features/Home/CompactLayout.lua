@@ -171,7 +171,7 @@ end
 -- O(1) 极速读取队伍槽位图标与系别水印
 local function GetTeamSlotIconFast(team, slot, isCurrentTeam)
     local lvSlot = team.levelingSlot or (ns.db and ns.db.settings.levelingSlot) or 2
-    if (team.hasLevelingSlot and lvSlot == slot) or (team.pets and team.pets[slot] == "LEVELING") then
+    if ns:IsLevelingSlot(team, slot) then
         return true, LV_ICON, nil, false
     end
 
@@ -212,7 +212,7 @@ end
 
 local function GetTeamSlotPetData(team, slot, isCurrentTeam)
     local lvSlot = team.levelingSlot or (ns.db and ns.db.settings.levelingSlot) or 2
-    if (team.hasLevelingSlot and lvSlot == slot) or (team.pets and team.pets[slot] == "LEVELING") then
+    if ns:IsLevelingSlot(team, slot) then
         return true, LV_ICON, nil, nil, false
     end
 
@@ -520,7 +520,8 @@ local function SaveDraft(f)
         name = ns:GetUniqueTeamNameForImport(name), group = ns:EnsureTeamGroup("未分组队伍"),
         npcID = 0, npcName = "", gossipIndex = 1, pets = {}, speciesLoadout = {0, 0, 0},
         abilities = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}, slotThresholds = {0, 0, 0},
-        hasLevelingSlot = draft.levelingSlot ~= nil, levelingSlot = draft.levelingSlot or 2,
+        hasLevelingSlot = ns:GetLevelingSlotCount(draft) > 0, levelingSlot = draft.levelingSlot or 2,
+        levelingSlots = draft.levelingSlots and CopyTable(draft.levelingSlots),
         manualAbilities = true, explicitSlots = true, script = ns:GetDefaultBattleScript(),
     }
     for slot, entry in pairs(draft.slots) do
@@ -533,8 +534,12 @@ local function SaveDraft(f)
         team.abilities[slot] = ns.AutoRouting:ValidateAbilitiesForSpecies(species, entry.abilities)
     end
     if team.hasLevelingSlot then
-        ns.Leveling:CaptureSlotFallback(team, team.levelingSlot, true)
-        team.pets[team.levelingSlot], team.speciesLoadout[team.levelingSlot] = "LEVELING", 0
+        for slot = 1, 3 do
+            if ns:IsLevelingSlot(team, slot) then
+                ns.Leveling:CaptureSlotFallback(team, slot, true)
+                team.pets[slot], team.speciesLoadout[slot] = "LEVELING", 0
+            end
+        end
     end
     table.insert(ns.db.teams, team)
     ns.db.selectedTeamIdx = #ns.db.teams
@@ -1825,7 +1830,9 @@ function ns:RefreshLoadoutCabin()
     local deadCount, missingCount, emptyCount, waitingCount, lockedCount = 0, 0, 0, 0, 0
     for slot = 1, 3 do
         local card = f.loadoutCards[slot]
-        local isLvSlot = (lvSlot == slot)
+        local isLvSlot = draft and ns:IsLevelingSlot(draft, slot) or not draft and team and ns:IsLevelingSlot(team, slot) or not draft and not team and (ns.db.settings.standaloneLevelingConfig
+            and ns:IsLevelingSlot(ns.db.settings.standaloneLevelingConfig, slot)
+            or not ns.db.settings.standaloneLevelingConfig and lvSlot == slot)
         local leveling = isLvSlot and queueCount > 0
         local levelingPaused = isLvSlot and queueCount == 0
         local petID, a1, a2, a3, locked

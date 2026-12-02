@@ -16,6 +16,8 @@ else
 
     if LOCALE == "zhTW" then
         activeDict = {
+            ["最多只能设置两个经验槽"] = "最多只能設定兩個經驗欄位",
+            ["经验槽：没有足够的不同存活练级宠物"] = "經驗欄位：沒有足夠的不同存活練級寵物",
             ["同类宠物"] = "同類寵物",
             ["可有属性：暂无数据"] = "可有屬性：暫無資料",
             ["可有属性：共 %d 种"] = "可有屬性：共 %d 種",
@@ -1118,6 +1120,8 @@ else
         }
     else
         activeDict = {
+            ["最多只能设置两个经验槽"] = "You can set up to two leveling slots",
+            ["经验槽：没有足够的不同存活练级宠物"] = "Leveling slots: not enough distinct living queue pets",
             ["可有属性：暂无数据"] = "Possible breeds: no data",
             ["可有属性：共 %d 种"] = "Possible breeds: %d",
             ["快捷菜单"] = "Quick menu",

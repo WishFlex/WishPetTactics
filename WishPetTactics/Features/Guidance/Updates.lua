@@ -2,8 +2,15 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.1.104"
+local UPDATE_VERSION = "6.1.105"
 local entries = {
+    {
+        title = {"双经验槽", "雙經驗欄位", "Two leveling slots"},
+        detail = {"右键分别开启两个经验槽，保存后按练级队列分配不同宠物；支持导入导出和独立取消。", "右鍵分別開啟兩個經驗欄位，儲存後依練級佇列分配不同寵物；支援匯入匯出與獨立取消。", "Enable two leveling slots from their right-click controls and save. Each receives a different queued pet; import, export and independent toggling are supported."},
+        action = "slot",
+    },
+}
+local history = {
     {
         title = {"备用宠物属性位置", "備用寵物屬性位置", "Reserve pet breed position"},
         detail = {"战斗备用宠物头像的属性文字移至血条下方，避免重叠。", "戰鬥備用寵物頭像的屬性文字移至血條下方，避免重疊。", "Moved reserve pet breed labels below their health bars to prevent overlap."},
@@ -14,8 +21,7 @@ local entries = {
         detail = {"补齐同类宠物的繁中译文，统一属性提示翻译，精简备用宠物按钮英文。", "補齊同類寵物的繁中譯文，統一屬性提示翻譯，精簡備用寵物按鈕英文。", "Added the missing Traditional Chinese similar-pet translation, centralized breed text, and shortened the English backup button label."},
         action = "pets",
     },
-}
-local history = {
+
     {
         title = {"重置筛选清空搜索", "重設篩選清空搜尋", "Clear search on filter reset"},
         detail = {"重置筛选同时清空对应宠物列表的搜索框，完整与极简模式均支持。", "重設篩選同時清空對應寵物清單的搜尋框，完整與極簡模式皆支援。", "Resetting filters also clears the matching pet list search box in full and minimal modes."},
