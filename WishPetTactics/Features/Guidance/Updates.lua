@@ -2,15 +2,20 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.1.105"
+local UPDATE_VERSION = "6.1.106"
 local entries = {
+    {
+        title = {"12.1.7 版本适配", "12.1.7 版本適配", "WoW 12.1.7 compatibility"},
+        detail = {"新增 12.1.5 与 12.1.7 加载声明；保留已有版本声明。已核对相关宠物对战 UI 源码，游戏内实测仍待确认。", "新增 12.1.5 與 12.1.7 載入宣告；保留既有版本宣告。已核對相關寵物對戰 UI 原始碼，遊戲內實測仍待確認。", "Added load declarations for 12.1.5 and 12.1.7 while preserving existing declarations. Relevant pet battle UI sources were checked; in-game validation remains pending."},
+    },
+}
+local history = {
     {
         title = {"双经验槽", "雙經驗欄位", "Two leveling slots"},
         detail = {"右键分别开启两个经验槽，保存后按练级队列分配不同宠物；支持导入导出和独立取消。", "右鍵分別開啟兩個經驗欄位，儲存後依練級佇列分配不同寵物；支援匯入匯出與獨立取消。", "Enable two leveling slots from their right-click controls and save. Each receives a different queued pet; import, export and independent toggling are supported."},
         action = "slot",
     },
-}
-local history = {
+
     {
         title = {"备用宠物属性位置", "備用寵物屬性位置", "Reserve pet breed position"},
         detail = {"战斗备用宠物头像的属性文字移至血条下方，避免重叠。", "戰鬥備用寵物頭像的屬性文字移至血條下方，避免重疊。", "Moved reserve pet breed labels below their health bars to prevent overlap."},

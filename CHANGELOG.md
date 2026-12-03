@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 6.1.106
+
+### 中文
+- 新增魔兽世界正式服 12.1.7（Interface 120107）及 12.1.5（120105）的加载声明，保留已有版本声明。
+- 核对固定版本宠物对战 UI 源码与相关生成式 API 文档；本次未改动宠物对战、双经验槽或自动对话逻辑。
+- 更新引导同步简中、繁中和英文。Lua 语法、本地化及相关模拟回归检查通过；尚未完成 12.1.7 游戏内实测。
+
+### English
+- Added Retail WoW 12.1.7 (Interface 120107) and 12.1.5 (120105) load declarations while retaining existing declarations.
+- Checked pinned pet battle UI sources and relevant generated API documentation. Pet battle, dual leveling-slot and auto-gossip logic remain unchanged in this update.
+- Updated the guide in Simplified Chinese, Traditional Chinese and English. Lua syntax, localization and relevant mocked regressions passed; live 12.1.7 testing remains pending.
+
 ## 6.1.105
 
 ### 中文
