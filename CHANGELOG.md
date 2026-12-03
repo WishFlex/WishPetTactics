@@ -1,5 +1,13 @@
 # 更新说明 / Changelog
 
+## 6.2.3
+
+### 中文
+- 修复经验槽已有升级宠物时不显示「升级队列」的问题：新增 `ns.Leveling:EnsurePetInQueueIfUnleveled`，在 `RestoreSlotFallback`（保留当前健康未满级宠物或自动随机填入）与 `ApplyTeamData`（空队列切队自动填入未满级宠物）时同步将该未满级宠物写入 `manualQueueOrder`，确保练级队列面板与列表正常显示。
+
+### English
+- Fixed the Leveling Queue not appearing when a leveling slot already had an unleveled pet: added `ns.Leveling:EnsurePetInQueueIfUnleveled` and wired it into `RestoreSlotFallback` (when retaining or randomly filling an unleveled pet) and `ApplyTeamData` (when empty-queue team loading picks an unleveled pet) so the pet is synced into `manualQueueOrder` and the queue UI displays immediately.
+
 ## 6.2.2
 
 ### 中文

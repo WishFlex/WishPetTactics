@@ -2,8 +2,12 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.2"
+local UPDATE_VERSION = "6.2.3"
 local entries = {
+    {
+        title = {"修复经验槽有宠时不显示升级队列", "修復經驗欄位有寵時不顯示升級佇列", "Fixed leveling queue not showing for slotted pets"},
+        detail = {"修复经验槽自动保留或随机填入未满级宠物时未同步写入练级队列、导致升级队列不显示的问题。", "修復經驗欄位自動保留或隨機填入未滿級寵物時未同步寫入練級佇列、導致升級佇列不顯示的問題。", "Fixed leveling slots auto-retaining or randomly filling an unleveled pet without adding it to the leveling queue, which prevented the queue panel from appearing."},
+    },
     {
         title = {"修复空经验槽填入随机宠不显示", "修復空經驗欄位填入隨機寵物不顯示", "Fixed random leveling pet not displaying"},
         detail = {"修复提示「已填入随机宠物开启练级队列」但槽位界面仍显示空槽的问题，并在装备后自动延迟刷新 UI。", "修復提示「已填入隨機寵物開啟練級佇列」但欄位介面仍顯示空欄位的問題，並在裝備後自動延遲重新整理 UI。", "Fixed the leveling slot still rendering as empty after filling a random pet, and added a deferred UI refresh after equipping."},

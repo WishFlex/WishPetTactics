@@ -1566,6 +1566,24 @@ function ns.Leveling:FindRandomAvailablePet(usedPets, requireHealthy, slotTh, ev
     return unleveledPick or anyPick
 end
 
+function ns.Leveling:EnsurePetInQueueIfUnleveled(petID)
+    if not petID or not ns.db then return false end
+    local spID, _, lv = C_PetJournal.GetPetInfoByPetID(petID)
+    if not spID or not lv or lv >= 25 then return false end
+    ns.db.manualQueueOrder = ns.db.manualQueueOrder or {}
+    if not inQueueSet[petID] then
+        for i = #ns.db.manualQueueOrder, 1, -1 do
+            if ns.db.manualQueueOrder[i] == petID then
+                table.remove(ns.db.manualQueueOrder, i)
+            end
+        end
+        table.insert(ns.db.manualQueueOrder, 1, petID)
+        inQueueSet[petID] = true
+        queueResultRevision = queueResultRevision + 1
+    end
+    return true
+end
+
 function ns.Leveling:RestoreSlotFallback(team, slot, fallback)
     if not team or InCombatLockdown() or (C_PetBattles and C_PetBattles.IsInBattle()) then return end
     local used = {}
@@ -1596,12 +1614,14 @@ function ns.Leveling:RestoreSlotFallback(team, slot, fallback)
     if live and not used[live] then
         local hp, maxHp = C_PetJournal.GetPetStats(live)
         if ns:IsPetHealthyForLoadout(hp, maxHp, slotTh) then
+            self:EnsurePetInQueueIfUnleveled(live)
             return live
         end
     end
     local randomPetID = self:FindRandomAvailablePet(used, true, slotTh)
         or self:FindRandomAvailablePet(used, false, slotTh)
     if randomPetID then
+        self:EnsurePetInQueueIfUnleveled(randomPetID)
         if live ~= randomPetID then
             ns.AutoRouting:EquipPetAndSyncSkills(slot, randomPetID)
         end
@@ -2340,6 +2360,9 @@ function ns.AutoRouting:ApplyTeamData(team, requireHealthyRandom, evaluation, de
                 if not id then
                     id = ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, true, slotTh, evaluation)
                         or ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, false, slotTh, evaluation)
+                    if id then
+                        ns.Leveling:EnsurePetInQueueIfUnleveled(id)
+                    end
                 end
             end
             plannedPets[slot], plannedAbilities[slot] = id, abilities
