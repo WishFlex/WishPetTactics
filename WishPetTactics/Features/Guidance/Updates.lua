@@ -2,8 +2,12 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.1"
+local UPDATE_VERSION = "6.2.2"
 local entries = {
+    {
+        title = {"修复空经验槽填入随机宠不显示", "修復空經驗欄位填入隨機寵物不顯示", "Fixed random leveling pet not displaying"},
+        detail = {"修复提示「已填入随机宠物开启练级队列」但槽位界面仍显示空槽的问题，并在装备后自动延迟刷新 UI。", "修復提示「已填入隨機寵物開啟練級佇列」但欄位介面仍顯示空欄位的問題，並在裝備後自動延遲重新整理 UI。", "Fixed the leveling slot still rendering as empty after filling a random pet, and added a deferred UI refresh after equipping."},
+    },
     {
         title = {"修复图鉴为空与宠物误判缺失", "修復圖鑑為空與寵物誤判缺失", "Fixed empty pet list & false missing pets"},
         detail = {"修复暴雪原生宠物手册筛选器导致插件「所有宠物」看不见、已拥有宠物提示缺失的问题，自动通过 GetOwnedPetIDs 全量补齐已拥有宠物。", "修復暴雪原生寵物手冊篩選器導致插件「所有寵物」看不見、已擁有寵物提示缺失的問題，自動透過 GetOwnedPetIDs 全量補齊已擁有寵物。", "Fixed Blizzard Pet Journal filters hiding pets or falsely marking owned pets as missing by restoring unfiltered journal views and backfilling owned pets via GetOwnedPetIDs."},

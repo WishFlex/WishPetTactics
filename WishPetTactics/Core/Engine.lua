@@ -1645,28 +1645,21 @@ function ns.Leveling:FillRandomUnleveledPetForSlot(customSlot, showFeedback)
     end
 
     if not assignedPetID then
-        local candidates = {}
-        local numPets = (C_PetJournal and C_PetJournal.GetNumPets and C_PetJournal.GetNumPets()) or 0
-        for i = 1, numPets do
-            local petID, _, isCollected, _, level, _, _, _, _, _, _, _, _, _, canBattle = C_PetJournal.GetPetInfoByIndex(i)
-            if isCollected and petID and canBattle ~= false and level and level < 25 and not usedPets[petID] then
-                local health = C_PetJournal.GetPetStats(petID)
-                if health and health > 0 then
-                    candidates[#candidates + 1] = petID
+        local chosen = self:FindRandomAvailablePet(usedPets, true)
+            or self:FindRandomAvailablePet(usedPets, false)
+        if chosen then
+            local _, _, chosenLv = C_PetJournal.GetPetInfoByPetID(chosen)
+            if chosenLv and chosenLv < 25 then
+                ns.db.manualQueueOrder = ns.db.manualQueueOrder or {}
+                for i = #ns.db.manualQueueOrder, 1, -1 do
+                    if ns.db.manualQueueOrder[i] == chosen then
+                        table.remove(ns.db.manualQueueOrder, i)
+                    end
                 end
+                table.insert(ns.db.manualQueueOrder, 1, chosen)
+                inQueueSet[chosen] = true
+                queueResultRevision = queueResultRevision + 1
             end
-        end
-        if #candidates > 0 then
-            local chosen = candidates[math.random(#candidates)]
-            ns.db.manualQueueOrder = ns.db.manualQueueOrder or {}
-            for i = #ns.db.manualQueueOrder, 1, -1 do
-                if ns.db.manualQueueOrder[i] == chosen then
-                    table.remove(ns.db.manualQueueOrder, i)
-                end
-            end
-            table.insert(ns.db.manualQueueOrder, 1, chosen)
-            inQueueSet[chosen] = true
-            queueResultRevision = queueResultRevision + 1
             assignedPetID = chosen
             addedRandom = true
         end
@@ -1684,6 +1677,9 @@ function ns.Leveling:FillRandomUnleveledPetForSlot(customSlot, showFeedback)
             local currentPetID = C_PetJournal and C_PetJournal.GetPetLoadOutInfo and C_PetJournal.GetPetLoadOutInfo(slot)
             if currentPetID ~= assignedPetID and ns.AutoRouting and ns.AutoRouting.EquipPetAndSyncSkills then
                 ns.AutoRouting:EquipPetAndSyncSkills(slot, assignedPetID)
+                C_Timer.After(0.2, function()
+                    if ns.RefreshAllUI then ns:RefreshAllUI() end
+                end)
             end
         end
         if showFeedback ~= false and ns.ShowUIFeedback then

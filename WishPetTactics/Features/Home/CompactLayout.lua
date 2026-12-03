@@ -1852,7 +1852,7 @@ function ns:RefreshLoadoutCabin()
         local isMissing = team and not changed and not leveling and not levelingPaused
             and savedSp > 0 and not ns:IsSpeciesCollected(savedSp)
         if levelingPaused then
-            petID, a1, a2, a3 = nil, nil, nil
+            -- 队列为空时若槽位已填入随机宠物或默认宠物，正常显示该宠物，不再强制置空
         elseif team and not changed and not leveling and not isMissing and savedSp > 0
             and (not petID or C_PetJournal.GetPetInfoByPetID(petID) ~= savedSp)
             and not (team.randomSlots and team.randomSlots[slot] ~= nil) then

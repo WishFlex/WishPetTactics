@@ -1,5 +1,13 @@
 # 更新说明 / Changelog
 
+## 6.2.2
+
+### 中文
+- 修复经验槽弹出「已填入随机宠物开启练级队列」提示但槽位卡片仍显示为空槽的问题：移除 `CompactLayout` 在 `levelingPaused`（队列为空）时将槽位实际宠物强行置空的逻辑，使已填入的随机宠物或默认宠物正常显示；同时优化 `FillRandomUnleveledPetForSlot` 复用不受暴雪筛选器影响的零分配随机挑选，并在异步装备后自动延迟 0.2 秒刷新界面。
+
+### English
+- Fixed the leveling slot card still rendering as empty after showing the "random pet filled" notification: stopped `CompactLayout` from clearing the live `petID` when `levelingPaused` (empty queue) is true, updated `FillRandomUnleveledPetForSlot` to use the filter-independent zero-allocation picker, and added a 0.2s deferred UI refresh after async equipping.
+
 ## 6.2.1
 
 ### 中文
