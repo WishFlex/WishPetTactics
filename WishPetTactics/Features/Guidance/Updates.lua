@@ -2,8 +2,12 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.1.106"
+local UPDATE_VERSION = "6.2"
 local entries = {
+    {
+        title = {"6.2 稳定性与性能优化", "6.2 穩定性與效能優化", "6.2 Stability & Performance"},
+        detail = {"统一空队列经验槽血量校验与零分配随机抽样，修复切回原生界面换宠框还原、蓄力释放高亮、脚本编辑热键冲突与战斗重载回合同步。", "統一空佇列經驗欄位血量檢核與零配置隨機抽樣，修復切回原生介面換寵框還原、蓄力釋放高亮、腳本編輯熱鍵衝突與戰鬥重載回合同步。", "Unified empty-queue leveling slot health checks with zero-allocation sampling, fixed native pet-selection restoration, charge release tracking, script-editor hotkey focus, and mid-playback reload sync."},
+    },
     {
         title = {"12.1.7 版本适配", "12.1.7 版本適配", "WoW 12.1.7 compatibility"},
         detail = {"新增 12.1.5 与 12.1.7 加载声明；保留已有版本声明。已核对相关宠物对战 UI 源码，游戏内实测仍待确认。", "新增 12.1.5 與 12.1.7 載入宣告；保留既有版本宣告。已核對相關寵物對戰 UI 原始碼，遊戲內實測仍待確認。", "Added load declarations for 12.1.5 and 12.1.7 while preserving existing declarations. Relevant pet battle UI sources were checked; in-game validation remains pending."},

@@ -1,5 +1,15 @@
 # 更新说明 / Changelog
 
+## 6.2
+
+### 中文
+- 版本号正式升级至 **6.2**，支持魔兽世界正式服 12.1.7（Interface `120107`）。
+- 同步更新插件内「更新引导」三语（简中 / 繁中 / 英文）版本条目，涵盖空队列经验槽血量校验与零分配抽样、原生换宠框完整还原、蓄力释放高亮修复、脚本编辑焦点热键保护、战斗重载回合同步与战斗锁定安全防护。
+
+### English
+- Bumped the release version series to **6.2** with Retail WoW 12.1.7 (`Interface 120107`) support.
+- Updated the in-game trilingual (zhCN / zhTW / enUS) update guide for 6.2, covering unified empty-queue leveling health checks with zero-allocation sampling, full native pet-selection frame restoration, charge release tracking, script-editor focus hotkey protection, mid-playback reload sync, and combat-lockdown guards.
+
 ## 6.1.107
 
 ### 中文
