@@ -2,8 +2,12 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2"
+local UPDATE_VERSION = "6.2.1"
 local entries = {
+    {
+        title = {"修复图鉴为空与宠物误判缺失", "修復圖鑑為空與寵物誤判缺失", "Fixed empty pet list & false missing pets"},
+        detail = {"修复暴雪原生宠物手册筛选器导致插件「所有宠物」看不见、已拥有宠物提示缺失的问题，自动通过 GetOwnedPetIDs 全量补齐已拥有宠物。", "修復暴雪原生寵物手冊篩選器導致插件「所有寵物」看不見、已擁有寵物提示缺失的問題，自動透過 GetOwnedPetIDs 全量補齊已擁有寵物。", "Fixed Blizzard Pet Journal filters hiding pets or falsely marking owned pets as missing by restoring unfiltered journal views and backfilling owned pets via GetOwnedPetIDs."},
+    },
     {
         title = {"6.2 稳定性与性能优化", "6.2 穩定性與效能優化", "6.2 Stability & Performance"},
         detail = {"统一空队列经验槽血量校验与零分配随机抽样，修复切回原生界面换宠框还原、蓄力释放高亮、脚本编辑热键冲突与战斗重载回合同步。", "統一空佇列經驗欄位血量檢核與零配置隨機抽樣，修復切回原生介面換寵框還原、蓄力釋放高亮、腳本編輯熱鍵衝突與戰鬥重載回合同步。", "Unified empty-queue leveling slot health checks with zero-allocation sampling, fixed native pet-selection restoration, charge release tracking, script-editor hotkey focus, and mid-playback reload sync."},

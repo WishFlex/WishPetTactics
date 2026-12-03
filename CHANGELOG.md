@@ -1,5 +1,15 @@
 # 更新说明 / Changelog
 
+## 6.2.1
+
+### 中文
+- 修复暴雪原生「宠物手册」筛选器/搜索框处于过滤状态时，导致插件「所有宠物」列表空白及已拥有宠物误报「没有 / 缺失」的问题：在原生手册未打开时自动恢复全量筛选，并通过不受筛选器影响的 `C_PetJournal.GetOwnedPetIDs()` 兜底补齐全部已拥有宠物。
+- 清理 `Engine.lua` 中重复声明的 `local lastScenarioSig`。
+
+### English
+- Fixed Blizzard's native Pet Journal filter/search state causing the addon's *All Pets* list to appear empty and owned pets to be falsely flagged as missing: automatically restores unfiltered journal views when the native journal is closed, and backfills all owned pets via filter-independent `C_PetJournal.GetOwnedPetIDs()`.
+- Removed a shadowed duplicate `local lastScenarioSig` declaration in `Engine.lua`.
+
 ## 6.2
 
 ### 中文

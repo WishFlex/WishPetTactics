@@ -2681,7 +2681,6 @@ end
 
 -- 阶段目标只从当前未完成条件和已有目标绑定读取，扫描过程不写入路由。
 local lastScenarioStep
-local lastScenarioSig
 local lastScenarioMatches = {}
 local lastScenarioRouteRevision
 local EMPTY_MATCHES = {}
@@ -5779,6 +5778,7 @@ engineFrame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
         end)
 
     elseif event == "PET_JOURNAL_LIST_UPDATE" then
+        if ns._suppressJournalFilterEvent then return end
         local numTotal, numCol = C_PetJournal.GetNumPets()
         local colUnchanged = (numCol ~= nil and numCol == lastKnownCollectedCount)
             and (numTotal ~= nil and numTotal == lastKnownTotalCount)
