@@ -632,8 +632,8 @@ function ns:RefreshActionSidebarLayout()
         if isMinimal then Place(f.sidebarAllPetsBtn) end
     end
     if f.sidebarQueueBtn then
-        f.sidebarQueueBtn:SetShown(isMinimal)
-        if isMinimal then Place(f.sidebarQueueBtn) end
+        f.sidebarQueueBtn:Show()
+        Place(f.sidebarQueueBtn)
     end
     Place(f.routeHubBtn)
     Place(f.scriptHubBtn)
@@ -1203,13 +1203,14 @@ function ns:CreateMainFrame(startHidden)
     local sidebarQueueBtn = Theme:CreateHeaderHubIcon(sidebar, "queue", "练级队列", nil, 1.00, 0.78, 0.43, Theme.ActionSidebar.iconSize)
     sidebarQueueBtn._hubTooltipAnchor = "ANCHOR_RIGHT"
     sidebarQueueBtn._hubIsOpenFunc = function()
-        return f.minimalPicker and f.minimalPicker:IsShown() and f.minimalPicker.mode == "QUEUE"
+        return (f.minimalPicker and f.minimalPicker:IsShown() and f.minimalPicker.mode == "QUEUE")
+            or (ns.PetPickerModal and ns.PetPickerModal:IsShown() and ns.PetPickerModal.mode == "QUEUE")
     end
     sidebarQueueBtn._hubTooltip = function()
         local count = ns.Leveling and ns.Leveling.GetManualQueueCount and ns.Leveling:GetManualQueueCount() or 0
         return ns:T("练级队列") .. "\n"
             .. ns:TF("当前队列宠物数：%d", count) .. "\n"
-            .. ns:T("点击打开简约练级队列")
+            .. ns:T("点击打开练级队列")
     end
     sidebarQueueBtn:SetScript("OnClick", function()
         if f.mainUIStyle == "MINIMAL" or (C_PetBattles and C_PetBattles.IsInBattle and C_PetBattles.IsInBattle()) then

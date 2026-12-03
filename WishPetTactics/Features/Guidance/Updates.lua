@@ -2,8 +2,15 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.3"
+local UPDATE_VERSION = "6.2.4"
 local entries = {
+    {
+        title = {"练级队列入口常驻", "練級佇列入口常駐", "Always-visible leveling queue"},
+        detail = {"完整与极简模式的侧边栏均显示练级队列图标；空队列入口也保持显示，不再自动跳回宠物列表。", "完整與極簡模式的側邊欄皆顯示練級佇列圖示；空佇列入口也保持顯示，不再自動跳回寵物清單。", "The leveling queue sidebar icon is available in both full and minimal modes. Empty queue tabs remain accessible without switching back to the pet list."},
+        action = "pets",
+    },
+}
+local history = {
     {
         title = {"修复经验槽有宠时不显示升级队列", "修復經驗欄位有寵時不顯示升級佇列", "Fixed leveling queue not showing for slotted pets"},
         detail = {"修复经验槽自动保留或随机填入未满级宠物时未同步写入练级队列、导致升级队列不显示的问题。", "修復經驗欄位自動保留或隨機填入未滿級寵物時未同步寫入練級佇列、導致升級佇列不顯示的問題。", "Fixed leveling slots auto-retaining or randomly filling an unleveled pet without adding it to the leveling queue, which prevented the queue panel from appearing."},
@@ -24,8 +31,7 @@ local entries = {
         title = {"12.1.7 版本适配", "12.1.7 版本適配", "WoW 12.1.7 compatibility"},
         detail = {"新增 12.1.5 与 12.1.7 加载声明；保留已有版本声明。已核对相关宠物对战 UI 源码，游戏内实测仍待确认。", "新增 12.1.5 與 12.1.7 載入宣告；保留既有版本宣告。已核對相關寵物對戰 UI 原始碼，遊戲內實測仍待確認。", "Added load declarations for 12.1.5 and 12.1.7 while preserving existing declarations. Relevant pet battle UI sources were checked; in-game validation remains pending."},
     },
-}
-local history = {
+
     {
         title = {"双经验槽", "雙經驗欄位", "Two leveling slots"},
         detail = {"右键分别开启两个经验槽，保存后按练级队列分配不同宠物；支持导入导出和独立取消。", "右鍵分別開啟兩個經驗欄位，儲存後依練級佇列分配不同寵物；支援匯入匯出與獨立取消。", "Enable two leveling slots from their right-click controls and save. Each receives a different queued pet; import, export and independent toggling are supported."},

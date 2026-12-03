@@ -1,5 +1,19 @@
 # 更新说明 / Changelog
 
+## 6.2.4
+
+### 中文
+- 完整模式与极简模式均显示侧边栏练级队列图标；完整模式点击后打开现有队列抽屉。
+- 完整模式及宠物抽屉在空队列时仍保留队列入口，不再因队列为空自动跳回宠物列表，方便导入与筛选。
+- 保留已有队列宠物；同步侧边栏打开状态、清空撤销入口及简中、繁中、英文提示。
+- Lua 语法、本地化与相关模拟回归检查通过；实际游戏内显示效果仍需确认。
+
+### English
+- Made the leveling queue sidebar icon available in both full and minimal modes; full mode opens the existing queue drawer.
+- Kept queue tabs accessible when empty and removed automatic switching back to the pet list, allowing imports and filtering.
+- Preserved existing queued pets and updated open-state indicators, undo access and Simplified Chinese, Traditional Chinese and English notices.
+- Lua syntax, localization and relevant mocked regression checks passed; live UI validation remains pending.
+
 ## 6.2.3
 
 ### 中文

@@ -318,7 +318,6 @@ end
 local function SetLeftMode(mode)
     local f = ns.MainFrame
     if not f or not f.compactLeft then return end
-    if mode == "QUEUE" and ns.Leveling:GetManualQueueCount() == 0 then mode = "PETS" end
     if f.compactAbilityPopup then f.compactAbilityPopup:Hide() end
     local left = f.compactLeft
     if left.mode ~= mode then
@@ -1480,11 +1479,8 @@ function ns:RefreshCompactLeftPanel()
     if not left or not left:IsShown() or not ns.db then return end
     local queueCount = ns.Leveling:GetManualQueueCount()
     if queueCount > 0 then f.compactQueueUndo = nil end
-    if queueCount == 0 and left.mode == "QUEUE" then
-        left.mode, left.offset = "PETS", 0
-        left.searchBox:SetText("")
-    end
-    left.queueTab:SetShown(queueCount > 0)
+    -- Keep the empty queue accessible so its import/filter actions remain usable.
+    left.queueTab:Show()
     if queueCount > 0 and left.lastQueueCount == 0 then
         left.queuePulseAnim:Stop()
         left.queuePulseAnim:Play()
@@ -1497,7 +1493,7 @@ function ns:RefreshCompactLeftPanel()
 
     local isTeamsMode = (left.mode == "TEAMS")
     left.clearLink:SetShown(left.mode == "QUEUE" and queueCount > 0)
-    left.undoLink:SetShown(f.compactQueueUndo ~= nil and queueCount == 0 and left.mode == "PETS")
+    left.undoLink:SetShown(f.compactQueueUndo ~= nil and queueCount == 0 and left.mode ~= "TEAMS")
     left.filterLink:SetShown(not isTeamsMode)
     if left.collapseAllBtn then left.collapseAllBtn:SetShown(isTeamsMode) end
     if left.expandAllBtn then left.expandAllBtn:SetShown(isTeamsMode) end

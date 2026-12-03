@@ -1102,10 +1102,8 @@ function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
         local drawerSearchTimer = nil
 
         function pm:Refresh(healthOnly)
-            -- 高级宠物抽屉也遵守「队列空时隐藏」的统一规则。
-            local manualCount = ns.Leveling:GetManualQueueCount()
-            if manualCount == 0 and self.mode == "QUEUE" then self.mode = "PETS" end
-            tabQueue:SetShown(manualCount > 0)
+            -- Empty queues must remain reachable for bulk import and filtering.
+            tabQueue:Show()
             self:RefreshDirtyHeader()
             self:SyncFilterControls()
             tabPets:SetSelected(self.mode == "PETS")
