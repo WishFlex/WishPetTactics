@@ -964,7 +964,7 @@ end
 
 -- ==================== 2. 练级队列专属引擎（池化复用 + 零分配补位快路径） ====================
 -- V4：练级队列是用户主动添加的列表，绝不自动纳入所有未满级宠物。
--- 清理已经满级、放生或重复的项目；收藏为空时，界面不显示队列入口。
+-- 清理已经满级、放生或重复的项目；空队列仍保留界面入口。
 local lastQueueOrder = nil
 local lastQueueJournalRevision = -1
 local lastQueueSnapshot = {}
@@ -996,15 +996,20 @@ function ns.Leveling:PruneManualQueue()
     end
     if unchanged then return lastQueueCount end
 
-    -- Do not delete persisted pets before the journal has finished loading.
+    -- GetNumPets reflects native journal filters, not the saved queue. Validate
+    -- queue IDs even when the visible journal is empty; preserve unresolved IDs
+    -- during loading rather than returning a false zero or deleting saved data.
     local numPets = C_PetJournal.GetNumPets()
-    if not numPets or numPets == 0 then return 0 end
+    local journalReady = numPets and numPets > 0
+    local pending = false
     local seen, write = {}, 0
     for read = 1, #order do
         local petID = order[read]
         if type(petID) == "string" and not seen[petID] then
             local speciesID, _, level, _, _, _, _, _, _, _, _, _, _, _, canBattle = C_PetJournal.GetPetInfoByPetID(petID)
-            if speciesID and level and level < 25 and canBattle ~= false then
+            local unresolved = not journalReady and (not speciesID or not level)
+            if (speciesID and level and level < 25 and canBattle ~= false) or unresolved then
+                if unresolved then pending = true end
                 seen[petID] = true
                 write = write + 1
                 order[write] = petID
@@ -1020,7 +1025,8 @@ function ns.Leveling:PruneManualQueue()
         inQueueSet[pid] = true
     end
     lastQueueOrder = order
-    lastQueueJournalRevision = journalRevision
+    -- Retry incomplete pet data on the next access, even without a journal event.
+    lastQueueJournalRevision = pending and -1 or journalRevision
     lastQueueCount = write
     queueResultRevision = queueResultRevision + 1
     return write

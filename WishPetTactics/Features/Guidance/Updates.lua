@@ -2,15 +2,21 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.4"
+local UPDATE_VERSION = "6.2.5"
 local entries = {
+    {
+        title = {"练级队列数量修正", "練級佇列數量修正", "Leveling queue count fix"},
+        detail = {"修复原生宠物手册筛选为空时队列有宠物却显示0的问题；按已保存宠物校验计数，保留加载中的队列数据。", "修復原生寵物手冊篩選為空時佇列有寵物卻顯示0的問題；依已儲存寵物檢核計數，保留載入中的佇列資料。", "Fixed the queue reporting zero when native journal filters hide all pets. Count saved queue IDs and preserve unresolved entries while loading."},
+        action = "pets",
+    },
+}
+local history = {
     {
         title = {"练级队列入口常驻", "練級佇列入口常駐", "Always-visible leveling queue"},
         detail = {"完整与极简模式的侧边栏均显示练级队列图标；空队列入口也保持显示，不再自动跳回宠物列表。", "完整與極簡模式的側邊欄皆顯示練級佇列圖示；空佇列入口也保持顯示，不再自動跳回寵物清單。", "The leveling queue sidebar icon is available in both full and minimal modes. Empty queue tabs remain accessible without switching back to the pet list."},
         action = "pets",
     },
-}
-local history = {
+
     {
         title = {"修复经验槽有宠时不显示升级队列", "修復經驗欄位有寵時不顯示升級佇列", "Fixed leveling queue not showing for slotted pets"},
         detail = {"修复经验槽自动保留或随机填入未满级宠物时未同步写入练级队列、导致升级队列不显示的问题。", "修復經驗欄位自動保留或隨機填入未滿級寵物時未同步寫入練級佇列、導致升級佇列不顯示的問題。", "Fixed leveling slots auto-retaining or randomly filling an unleveled pet without adding it to the leveling queue, which prevented the queue panel from appearing."},

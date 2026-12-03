@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 6.2.5
+
+### 中文
+- 修复原生宠物手册搜索或筛选为空时，练级队列有宠物却显示数量为 0 的问题：队列计数改为按已保存宠物 ID 校验，不再因原生列表为空直接返回 0。
+- 图鉴尚未加载完成时保留未解析的队列项目，并在后续访问中重试；宠物信息可用后正常清理满级或重复项目。
+- 更新引导同步简中、繁中和英文。Lua 语法、本地化及相关模拟回归检查通过；实际游戏内显示仍需确认。
+
+### English
+- Fixed the leveling queue reporting zero despite containing pets when native Pet Journal search or filters return an empty list. Counts now validate saved queue pet IDs instead of immediately returning zero.
+- Preserved unresolved queue entries while journal data loads and retried them on later accesses; max-level and duplicate entries are pruned once data is available.
+- Updated the guide in Simplified Chinese, Traditional Chinese and English. Lua syntax, localization and relevant mocked regressions passed; live UI validation remains pending.
+
 ## 6.2.4
 
 ### 中文
