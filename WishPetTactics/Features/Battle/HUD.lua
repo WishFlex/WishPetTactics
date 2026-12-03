@@ -27,6 +27,16 @@ local function RecordPendingChargeAbility(abIdx)
     if not C_PetBattles or not C_PetBattles.IsInBattle() then return end
     local ally = Enum and Enum.BattlePetOwner and Enum.BattlePetOwner.Ally or 1
     local activeSlot = C_PetBattles.GetActivePet(ally) or 1
+    if ns.activeChargeSlot == abIdx and ns.activeChargePetSlot == activeSlot and (ns.activeChargeTurns or 0) > 0 then
+        ns.pendingChargeSlot = nil
+        ns.pendingChargePetSlot = nil
+        ns.pendingChargeTurns = 0
+        ns._lastChargeCheckKey = activeSlot * 10 + abIdx
+        return
+    end
+    local checkKey = activeSlot * 10 + abIdx
+    if ns._lastChargeCheckKey == checkKey then return end
+    ns._lastChargeCheckKey = checkKey
     local abilityID, _, _, _, description, numTurns = C_PetBattles.GetAbilityInfo(ally, activeSlot, abIdx)
     if (not description or description == "") and abilityID and C_PetBattles.GetAbilityInfoByID then
         local _, _, _, _, fallbackDescription = C_PetBattles.GetAbilityInfoByID(abilityID)
@@ -142,9 +152,29 @@ function ns:FormatHotKeyDisplay(keyStr)
     return disp
 end
 
+local function BindOverrideKeyPair(driverBtn, hk, bindingName, btnName, clickBtn)
+    if not GetBindingKey then return end
+    local k1, k2 = GetBindingKey(bindingName)
+    for idx = 1, 2 do
+        local key = idx == 1 and k1 or k2
+        if key and key ~= "" and key ~= hk then
+            if clickBtn and SetOverrideBindingClick then
+                SetOverrideBindingClick(driverBtn, true, key, btnName)
+            elseif SetOverrideBinding then
+                SetOverrideBinding(driverBtn, true, key, bindingName)
+            end
+        end
+    end
+end
+
 function ns:ApplyBattleHotKeyBinding()
     if InCombatLockdown() then return end
     if not ns.BattleHUD or not ns.BattleHUD.driverBtn then return end
+    if ns.ScriptEditBox and not ns.ScriptEditBox._wishFocusHotKeyHooked then
+        ns.ScriptEditBox._wishFocusHotKeyHooked = true
+        ns.ScriptEditBox:HookScript("OnEditFocusGained", function() ns:ApplyBattleHotKeyBinding() end)
+        ns.ScriptEditBox:HookScript("OnEditFocusLost", function() ns:ApplyBattleHotKeyBinding() end)
+    end
     ClearOverrideBindings(ns.BattleHUD.driverBtn)
     if ns.BattleHUD:IsShown()
         and not (ns.ScriptEditBox and ns.ScriptEditBox:HasFocus()) then
@@ -152,28 +182,8 @@ function ns:ApplyBattleHotKeyBinding()
         if hk and hk ~= "" then
             SetOverrideBindingClick(ns.BattleHUD.driverBtn, true, hk, "WishPetTacticsBattleDriverBtn")
         end
-        if GetBindingKey then
-            local sKeys = { GetBindingKey("WISHPETTACTICS_TOGGLE_UI_STYLE") }
-            for _, styleKey in ipairs(sKeys) do
-                if styleKey and styleKey ~= "" and styleKey ~= hk then
-                    if ns.BattleHUD.styleToggleBtn and SetOverrideBindingClick then
-                        SetOverrideBindingClick(ns.BattleHUD.driverBtn, true, styleKey, "WishPetTacticsBattleStyleToggleBtn")
-                    elseif SetOverrideBinding then
-                        SetOverrideBinding(ns.BattleHUD.driverBtn, true, styleKey, "WISHPETTACTICS_TOGGLE_UI_STYLE")
-                    end
-                end
-            end
-            local tKeys = { GetBindingKey("WISHPETTACTICS_TOGGLE_TARGETS") }
-            for _, targetKey in ipairs(tKeys) do
-                if targetKey and targetKey ~= "" and targetKey ~= hk then
-                    if ns.BattleHUD.targetToggleBtn and SetOverrideBindingClick then
-                        SetOverrideBindingClick(ns.BattleHUD.driverBtn, true, targetKey, "WishPetTacticsBattleTargetToggleBtn")
-                    elseif SetOverrideBinding then
-                        SetOverrideBinding(ns.BattleHUD.driverBtn, true, targetKey, "WISHPETTACTICS_TOGGLE_TARGETS")
-                    end
-                end
-            end
-        end
+        BindOverrideKeyPair(ns.BattleHUD.driverBtn, hk, "WISHPETTACTICS_TOGGLE_UI_STYLE", "WishPetTacticsBattleStyleToggleBtn", ns.BattleHUD.styleToggleBtn)
+        BindOverrideKeyPair(ns.BattleHUD.driverBtn, hk, "WISHPETTACTICS_TOGGLE_TARGETS", "WishPetTacticsBattleTargetToggleBtn", ns.BattleHUD.targetToggleBtn)
     end
     local hkDisp = self:FormatHotKeyDisplay()
     if ns.RoutingModal and ns.RoutingModal.hotkeyBtn then
@@ -398,6 +408,12 @@ end
 
 local function ObliterateFrame(target)
     if not target or IsProtectedBattleFrame(target) then return end
+    if InCombatLockdown() and target.IsProtected and target:IsProtected() then return end
+    if suppressedBattleFrames[target]
+        and (target:GetAlpha() or 1) == 0
+        and (not target.GetScale or target:GetScale() < 0.001) then
+        return
+    end
     RememberBattleFrame(target)
     if target.backdrop then RememberBattleFrame(target.backdrop) end
     if target.bg then RememberBattleFrame(target.bg) end
@@ -432,20 +448,33 @@ local function ObliterateFrame(target)
 end
 
 local function PrepareNativePetSelectionFrame()
+    if not ns._battleUISuppressed then return end
     if not PetBattleFrame or not PetBattleFrame.BottomFrame then return end
     local bf = PetBattleFrame.BottomFrame
     local psf = bf.PetSelectionFrame
     if not psf then return end
+    if InCombatLockdown() and psf.IsProtected and psf:IsProtected() then return end
 
-    if not psf._wishOrigParent then
-        psf._wishOrigParent = psf:GetParent()
+    if not psf._wishOrig then
+        local pts = {}
+        local n = psf.GetNumPoints and psf:GetNumPoints() or 0
+        for i = 1, n do
+            pts[i] = { psf:GetPoint(i) }
+        end
+        psf._wishOrig = {
+            parent = psf:GetParent(),
+            strata = psf.GetFrameStrata and psf:GetFrameStrata() or "MEDIUM",
+            scale = psf.GetScale and psf:GetScale() or 1,
+            alpha = psf:GetAlpha() or 1,
+            points = pts,
+        }
     end
     if psf:GetParent() ~= PetBattleFrame then
         psf:SetParent(PetBattleFrame)
     end
-    psf:SetScale(1)
-    psf:SetAlpha(1)
-    psf:SetFrameStrata("HIGH")
+    if (psf:GetScale() or 1) ~= 1 then psf:SetScale(1) end
+    if (psf:GetAlpha() or 1) ~= 1 then psf:SetAlpha(1) end
+    if psf:GetFrameStrata() ~= "HIGH" then psf:SetFrameStrata("HIGH") end
 
     for i = 1, 3 do
         local petBtn = psf["Pet" .. i]
@@ -457,7 +486,8 @@ local function PrepareNativePetSelectionFrame()
         end
     end
 
-    if ns.BattleHUD then
+    if ns.BattleHUD and psf._wishAnchoredTo ~= ns.BattleHUD then
+        psf._wishAnchoredTo = ns.BattleHUD
         psf:ClearAllPoints()
         psf:SetPoint("BOTTOM", ns.BattleHUD, "TOP", 0, -4)
     end
@@ -467,10 +497,12 @@ local function PrepareNativePetSelectionFrame()
         psf._wishAnchoredHooked = true
         local function AnchorNativeSelection()
             if not ns._battleUISuppressed then return end
-            psf:SetScale(1)
-            psf:SetAlpha(1)
+            if InCombatLockdown() and psf.IsProtected and psf:IsProtected() then return end
+            if (psf:GetScale() or 1) ~= 1 then psf:SetScale(1) end
+            if (psf:GetAlpha() or 1) ~= 1 then psf:SetAlpha(1) end
             if ns.SkinPetSelectionFrame then ns:SkinPetSelectionFrame() end
             if ns.BattleHUD then
+                psf._wishAnchoredTo = ns.BattleHUD
                 psf:ClearAllPoints()
                 psf:SetPoint("BOTTOM", ns.BattleHUD, "TOP", 0, -4)
             end
@@ -485,14 +517,25 @@ end
 function ns:RestoreBlizzardBottomFrame()
     ns._battleUISuppressed = false
     if PetBattleFrame and PetBattleFrame.BottomFrame and PetBattleFrame.BottomFrame.PetSelectionFrame then
-        local bf = PetBattleFrame.BottomFrame
-        local psf = bf.PetSelectionFrame
-        if psf._wishOrigParent then
-            psf:SetParent(psf._wishOrigParent)
+        local psf = PetBattleFrame.BottomFrame.PetSelectionFrame
+        local orig = psf._wishOrig
+        if orig and not (InCombatLockdown() and psf.IsProtected and psf:IsProtected()) then
+            if orig.parent then psf:SetParent(orig.parent) end
+            if orig.strata and psf.SetFrameStrata then psf:SetFrameStrata(orig.strata) end
+            if orig.scale and psf.SetScale then psf:SetScale(orig.scale) end
+            psf:SetAlpha(orig.alpha or 1)
+            psf._wishAnchoredTo = nil
+            if orig.points and #orig.points > 0 then
+                psf:ClearAllPoints()
+                for i = 1, #orig.points do
+                    psf:SetPoint(unpack(orig.points[i]))
+                end
+            end
         end
     end
+    if ns.UnskinPetSelectionFrame then ns:UnskinPetSelectionFrame() end
     for frame, state in pairs(suppressedBattleFrames) do
-        if frame then
+        if frame and not (InCombatLockdown() and frame.IsProtected and frame:IsProtected()) then
             if frame.SetScale then frame:SetScale(state.scale or 1) end
             if frame.EnableMouse then frame:EnableMouse(state.mouse) end
             frame:SetAlpha(state.alpha or 1)
@@ -1623,6 +1666,7 @@ end
 local hudEventWatcher = CreateFrame("Frame")
 hudEventWatcher:RegisterEvent("PET_BATTLE_OPENING_START")
 hudEventWatcher:RegisterEvent("PET_BATTLE_OPENING_DONE")
+hudEventWatcher:RegisterEvent("PET_BATTLE_CLOSE")
 hudEventWatcher:RegisterEvent("PET_BATTLE_PET_ROUND_PLAYBACK_COMPLETE")
 hudEventWatcher:RegisterEvent("PET_BATTLE_PET_CHANGED")
 hudEventWatcher:RegisterEvent("PET_BATTLE_ACTION_SELECTED")
@@ -1635,9 +1679,16 @@ hudEventWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
 hudEventWatcher:SetScript("OnEvent", function(_, event, arg1)
     if event == "UPDATE_BINDINGS" or event == "PLAYER_REGEN_ENABLED" then
         ns:ApplyBattleHotKeyBinding()
+    elseif event == "PET_BATTLE_CLOSE" then
+        ns.usedAllyAbilitySlot = nil
+        ns._lastRoundCompleteAt = nil
+        ns._lastChargeCheckKey = nil
+        ns.pendingChargeSlot, ns.pendingChargePetSlot, ns.pendingChargeTurns = nil, nil, 0
+        ns.activeChargeSlot, ns.activeChargePetSlot, ns.activeChargeTurns = nil, nil, 0
     elseif event == "PET_BATTLE_OPENING_DONE" then
         ns.usedAllyAbilitySlot = nil
         ns._lastRoundCompleteAt = nil
+        ns._lastChargeCheckKey = nil
         ns.pendingChargeSlot, ns.pendingChargePetSlot, ns.pendingChargeTurns = nil, nil, 0
         ns.activeChargeSlot, ns.activeChargePetSlot, ns.activeChargeTurns = nil, nil, 0
         ns:SuppressBlizzardBottomFrame()
@@ -1646,6 +1697,7 @@ hudEventWatcher:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "PET_BATTLE_OPENING_START" then
         ns.usedAllyAbilitySlot = nil
         ns._lastRoundCompleteAt = nil
+        ns._lastChargeCheckKey = nil
         ns.pendingChargeSlot, ns.pendingChargePetSlot, ns.pendingChargeTurns = nil, nil, 0
         ns.activeChargeSlot, ns.activeChargePetSlot, ns.activeChargeTurns = nil, nil, 0
         ns:UpdateBattleHUD()
@@ -1654,6 +1706,7 @@ hudEventWatcher:SetScript("OnEvent", function(_, event, arg1)
         local curAllySlot = C_PetBattles and C_PetBattles.GetActivePet and C_PetBattles.GetActivePet(ally)
         if arg1 == ally or (ns.pendingChargePetSlot and curAllySlot ~= ns.pendingChargePetSlot) or (ns.activeChargePetSlot and curAllySlot ~= ns.activeChargePetSlot) then
             ns.usedAllyAbilitySlot = nil
+            ns._lastChargeCheckKey = nil
             ns.pendingChargeSlot, ns.pendingChargePetSlot, ns.pendingChargeTurns = nil, nil, 0
             ns.activeChargeSlot, ns.activeChargePetSlot, ns.activeChargeTurns = nil, nil, 0
         end
@@ -1666,6 +1719,7 @@ hudEventWatcher:SetScript("OnEvent", function(_, event, arg1)
         end
         ns._lastRoundCompleteAt = now
         ns.usedAllyAbilitySlot = nil
+        ns._lastChargeCheckKey = nil
         if ns.pendingChargeSlot then
             ns.activeChargeSlot = ns.pendingChargeSlot
             ns.activeChargePetSlot = ns.pendingChargePetSlot

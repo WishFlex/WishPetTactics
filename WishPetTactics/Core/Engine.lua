@@ -1497,27 +1497,60 @@ function ns.Leveling:GetSlotFallback(team, slot, usedPets, fallback)
     end
 end
 
-function ns.Leveling:FindRandomAvailablePet(usedPets, requireHealthy, slotTh)
-    local unleveled, anyAlive = {}, {}
+function ns.Leveling:FindRandomAvailablePet(usedPets, requireHealthy, slotTh, evaluation)
+    local unleveledPick, unleveledCount = nil, 0
+    local anyPick, anyCount = nil, 0
+    local statCache = evaluation and evaluation._lvStatCache
+    if evaluation and not statCache then
+        statCache = {}
+        evaluation._lvStatCache = statCache
+    end
+
+    local function ConsiderPet(petID, lv)
+        local hp, maxHp
+        if statCache then
+            local cached = statCache[petID]
+            if cached == false then return end
+            if cached then
+                hp, maxHp = cached[1], cached[2]
+            else
+                hp, maxHp = C_PetJournal.GetPetStats(petID)
+                if hp and hp > 0 then
+                    statCache[petID] = { hp, maxHp }
+                else
+                    statCache[petID] = false
+                    return
+                end
+            end
+        else
+            hp, maxHp = C_PetJournal.GetPetStats(petID)
+        end
+        local ok = requireHealthy and ns:IsPetHealthyForLoadout(hp, maxHp, slotTh)
+            or (not requireHealthy and hp and hp > 0)
+        if not ok then return end
+        if lv and lv < 25 then
+            unleveledCount = unleveledCount + 1
+            if math.random(unleveledCount) == 1 then
+                unleveledPick = petID
+            end
+        else
+            anyCount = anyCount + 1
+            if math.random(anyCount) == 1 then
+                anyPick = petID
+            end
+        end
+    end
+
     local cache = ns.GetPetJournalCache and ns:GetPetJournalCache()
     if cache and cache.allCollected and #cache.allCollected > 0 then
         for i = 1, #cache.allCollected do
             local petID = cache.allCollected[i]
             if petID and not (usedPets and usedPets[petID]) then
-                local packed = cache.packedPet and cache.packedPet[petID]
-                local lv = packed and (packed % 64) or 25
                 local canBattle = not (cache.nonBattle and cache.nonBattle[petID])
                 if canBattle then
-                    local hp, maxHp = C_PetJournal.GetPetStats(petID)
-                    local ok = requireHealthy and ns:IsPetHealthyForLoadout(hp, maxHp, slotTh)
-                        or (not requireHealthy and hp and hp > 0)
-                    if ok then
-                        if lv < 25 then
-                            unleveled[#unleveled + 1] = petID
-                        else
-                            anyAlive[#anyAlive + 1] = petID
-                        end
-                    end
+                    local packed = cache.packedPet and cache.packedPet[petID]
+                    local lv = packed and (packed % 64) or 25
+                    ConsiderPet(petID, lv)
                 end
             end
         end
@@ -1526,26 +1559,11 @@ function ns.Leveling:FindRandomAvailablePet(usedPets, requireHealthy, slotTh)
         for i = 1, numPets do
             local petID, _, isCollected, _, lv, _, _, _, _, _, _, _, _, _, canBattle = C_PetJournal.GetPetInfoByIndex(i)
             if isCollected and petID and canBattle ~= false and not (usedPets and usedPets[petID]) then
-                local hp, maxHp = C_PetJournal.GetPetStats(petID)
-                local ok = requireHealthy and ns:IsPetHealthyForLoadout(hp, maxHp, slotTh)
-                    or (not requireHealthy and hp and hp > 0)
-                if ok then
-                    if lv and lv < 25 then
-                        unleveled[#unleveled + 1] = petID
-                    else
-                        anyAlive[#anyAlive + 1] = petID
-                    end
-                end
+                ConsiderPet(petID, lv)
             end
         end
     end
-    if #unleveled > 0 then
-        return unleveled[math.random(#unleveled)]
-    end
-    if #anyAlive > 0 then
-        return anyAlive[math.random(#anyAlive)]
-    end
-    return nil
+    return unleveledPick or anyPick
 end
 
 function ns.Leveling:RestoreSlotFallback(team, slot, fallback)
@@ -2102,7 +2120,7 @@ function ns.AutoRouting:CanTeamFight(team, requireHealthy, evaluation)
                     if not healthy then petID = nil end
                 end
                 if not petID then
-                    petID = ns.Leveling:FindRandomAvailablePet(scratchUsedPets, requireHealthy, slotTh)
+                    petID = ns.Leveling:FindRandomAvailablePet(scratchUsedPets, requireHealthy, slotTh, evaluation)
                 end
                 if not petID then
                     return false, ns:ForumText("经验槽：没有可用的存活宠物", "經驗槽：沒有可用的存活寵物", "Leveling slot: no available living pet")
@@ -2313,9 +2331,20 @@ function ns.AutoRouting:ApplyTeamData(team, requireHealthyRandom, evaluation, de
             if ns.Leveling:GetManualQueueCount() > 0 then
                 id = ns.Leveling:FindQueuePet(applyUsedPetsScratch)
             else
+                local slotTh = ns:GetSlotThreshold(team, slot)
                 id, abilities = ns.Leveling:GetSlotFallback(team, slot, applyUsedPetsScratch)
-                if id and (C_PetJournal.GetPetStats(id) or 0) <= 0 then id = nil end
-                id = id or ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, false, ns:GetSlotThreshold(team, slot))
+                if id then
+                    local fHp, fMaxHp = C_PetJournal.GetPetStats(id)
+                    local fallbackOk = (requireHealthyRandom and ns:IsPetHealthyForLoadout(fHp, fMaxHp, slotTh))
+                        or (not requireHealthyRandom and fHp and fHp > 0)
+                    if not fallbackOk then
+                        id, abilities = nil, nil
+                    end
+                end
+                if not id then
+                    id = ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, true, slotTh, evaluation)
+                        or ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, false, slotTh, evaluation)
+                end
             end
             plannedPets[slot], plannedAbilities[slot] = id, abilities
             if id then applyUsedPetsScratch[id] = true end
@@ -2600,8 +2629,11 @@ function ns.AutoRouting:SyncTargetGroups()
     ns:EnsureRouteLookupIndex()
 end
 
+local readyUsedPetsScratch = {}
+
 function ns.AutoRouting:IsCurrentLoadoutHealthyAndReady(team)
     if not team then return false end
+    wipe(readyUsedPetsScratch)
     local lvSlot = team.levelingSlot or ns.db.settings.levelingSlot or 2
     local levelingActive = team.hasLevelingSlot and ns.Leveling:GetManualQueueCount() > 0
     for slot = 1, 3 do
@@ -2616,7 +2648,7 @@ function ns.AutoRouting:IsCurrentLoadoutHealthyAndReady(team)
             if levelingActive then
                 if not ns.Leveling:IsPetInQueue(petID) then return false end
             else
-                local fallbackID = ns.Leveling:GetSlotFallback(team, slot)
+                local fallbackID = ns.Leveling:GetSlotFallback(team, slot, readyUsedPetsScratch)
                 if fallbackID then
                     local fHp, fMaxHp = C_PetJournal.GetPetStats(fallbackID)
                     if ns:IsPetHealthyForLoadout(fHp, fMaxHp, slotTh) and fallbackID ~= petID then
@@ -2642,12 +2674,14 @@ function ns.AutoRouting:IsCurrentLoadoutHealthyAndReady(team)
                 end
             end
         end
+        readyUsedPetsScratch[petID] = true
     end
     return true
 end
 
 -- 阶段目标只从当前未完成条件和已有目标绑定读取，扫描过程不写入路由。
 local lastScenarioStep
+local lastScenarioSig
 local lastScenarioMatches = {}
 local lastScenarioRouteRevision
 local EMPTY_MATCHES = {}
@@ -5273,14 +5307,27 @@ engineFrame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
             if C_PetBattles and C_PetBattles.IsInBattle()
                 and C_PetBattles.IsPlayerNPC(Enum.BattlePetOwner.Enemy) then
                 local completed = tonumber(se.lastCompletedRound) or 0
+                local savedSideRound = {
+                    [Enum.BattlePetOwner.Ally] = se.sideRound[Enum.BattlePetOwner.Ally] or 1,
+                    [Enum.BattlePetOwner.Enemy] = se.sideRound[Enum.BattlePetOwner.Enemy] or 1,
+                }
                 if inRoundPlayback then
                     completed = completed + 1
+                    for _, sideOwner in ipairs(battleOwners) do
+                        if not se.swappedInRound[sideOwner] then
+                            savedSideRound[sideOwner] = (savedSideRound[sideOwner] or 1) + 1
+                        end
+                    end
                 end
                 ns.db.battleReload = {
                     savedAt = time and time() or GetTime(),
                     signature = BattleReloadSignature(),
                     completedRound = completed,
-                    sideRound = se.sideRound,
+                    sideRound = savedSideRound,
+                    swappedInRound = {
+                        [Enum.BattlePetOwner.Ally] = se.swappedInRound[Enum.BattlePetOwner.Ally] and true or false,
+                        [Enum.BattlePetOwner.Enemy] = se.swappedInRound[Enum.BattlePetOwner.Enemy] and true or false,
+                    },
                     lastActiveSlot = se.lastActiveSlot,
                     playedSlots = se.playedSlots,
                     battleStartTime = ns.BattleStats.battleStartTime,
@@ -5526,7 +5573,12 @@ engineFrame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
         local wasReadyBefore = prevTeam and ns.AutoRouting:IsCurrentLoadoutHealthyAndReady(prevTeam) and (prevTeam.name == route.teams[1])
 
         if ns.db.settings.autoLoadTarget then
-            ns.AutoRouting:LoadTeamWithFallbackChain(route.teams[1], route)
+            if not ns.temporaryTeamActive or (matchedTalkTarget and route and route.teams and #route.teams > 0) then
+                if matchedTalkTarget and route and route.teams and #route.teams > 0 then
+                    ns.temporaryTeamActive = false
+                end
+                ns.AutoRouting:LoadTeamWithFallbackChain(route.teams[1], route)
+            end
         end
 
         if ns.db.settings.autoGossip and chosenOptionID and (matchedTalkTarget or not inScenario) then
@@ -5537,10 +5589,12 @@ engineFrame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
                 local generation = gossipGeneration
                 C_Timer.After(0.45, function()
                     if generation == gossipGeneration and ns.db.settings.autoGossip and not InCombatLockdown()
-                        and not (C_PetBattles and C_PetBattles.IsInBattle()) then
+                        and not (C_PetBattles and C_PetBattles.IsInBattle())
+                        and not (ns.staging and ns.staging.isDirty)
+                        and not (ns.MainFrame and ns.MainFrame.compactDraft) then
                         SelectGossipWithTrace(chosenOptionID)
                     else
-                        GossipTrace("退出：延迟期间对话变化、开关关闭或已进入战斗")
+                        GossipTrace("退出：延迟期间对话变化、正在编辑队伍、开关关闭或已进入战斗")
                     end
                 end)
             else

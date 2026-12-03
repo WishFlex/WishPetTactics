@@ -1,5 +1,19 @@
 # 更新说明 / Changelog
 
+## 6.1.107
+
+### 中文
+- 修复空队列经验槽在就绪校验与实际装备时的血量阈值不一致问题，以及多经验槽场景下未排除已占用宠物的问题。
+- 修复切换回暴雪原生界面时换宠选择框未还原锚点、层级及隐藏控件的问题，并为原生刷新钩子补齐启用状态守卫。
+- 修复蓄力技能释放轮次重复触发蓄力登记、战斗中编辑脚本输入空格触发覆盖热键、回合动画中重载 `sideRound` 不同步及 `GOSSIP_SHOW` 延迟回调未复查编辑态的问题；清理全局变量泄漏 `lastScenarioSig`。
+- 性能优化：空队列随机选宠改为零表分配蓄水池抽样并复用单次评估缓存；缓存换宠面板隐藏列表消除每 0.8 秒重复建表与重排；补充受保护框体战斗锁定守卫与 `PET_BATTLE_CLOSE` 状态清理。
+
+### English
+- Unified health-threshold checks between `CanTeamFight` and `ApplyTeamData` for empty-queue leveling slots, and passed reserved-pet exclusions in `IsCurrentLoadoutHealthyAndReady` for multi-leveling-slot teams.
+- Restored Blizzard's native `PetSelectionFrame` anchors, strata, textures, and widgets cleanly when switching back to the default UI, and gated the `PetBattlePetSelectionFrame_Update` skin hook on `ns._battleUISuppressed`.
+- Fixed charge-ability re-arming during release turns, script-editor focus hotkey overrides, mid-playback reload `sideRound` drift, delayed gossip edit-state rechecks, and an undeclared global `lastScenarioSig`.
+- Performance & safety: switched empty-queue random pet selection to zero-allocation reservoir sampling with per-evaluation stat caching, cached pet-selection hide lists to eliminate recurring 0.8s table allocations, and added combat-lockdown protected-frame guards plus `PET_BATTLE_CLOSE` cleanup.
+
 ## 6.1.106
 
 ### 中文
