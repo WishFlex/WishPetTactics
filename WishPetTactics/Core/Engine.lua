@@ -2656,14 +2656,22 @@ end
 
 local readyUsedPetsScratch = {}
 
+local function SlotAbilitiesMatch(speciesID, desired, a1, a2, a3)
+    if not desired then return true end
+    local validated = ns.AutoRouting:ValidateAbilitiesForSpecies(speciesID, desired)
+    return (not validated[1] or validated[1] == 0 or validated[1] == a1)
+        and (not validated[2] or validated[2] == 0 or validated[2] == a2)
+        and (not validated[3] or validated[3] == 0 or validated[3] == a3)
+end
+
 function ns.AutoRouting:IsCurrentLoadoutHealthyAndReady(team)
     if not team then return false end
     wipe(readyUsedPetsScratch)
     local lvSlot = team.levelingSlot or ns.db.settings.levelingSlot or 2
     local levelingActive = team.hasLevelingSlot and ns.Leveling:GetManualQueueCount() > 0
     for slot = 1, 3 do
-        local petID = C_PetJournal.GetPetLoadOutInfo(slot)
-        if not petID then return false end
+        local petID, a1, a2, a3 = C_PetJournal.GetPetLoadOutInfo(slot)
+        if not petID or readyUsedPetsScratch[petID] then return false end
         local hp, maxHp = C_PetJournal.GetPetStats(petID)
         local slotTh = ns:GetSlotThreshold(team, slot)
         if not ns:IsPetHealthyForLoadout(hp, maxHp, slotTh) then
@@ -2692,10 +2700,14 @@ function ns.AutoRouting:IsCurrentLoadoutHealthyAndReady(team)
                     local list = team.slotBackups and team.slotBackups[slot]
                     if list then
                         for _, entry in ipairs(list) do
-                            if entry.speciesID == curSpID then matched = true; break end
+                            if entry.speciesID == curSpID and SlotAbilitiesMatch(curSpID, entry.abilities, a1, a2, a3) then
+                                matched = true; break
+                            end
                         end
                     end
                     if not matched then return false end
+                elseif not SlotAbilitiesMatch(curSpID, team.abilities and team.abilities[slot], a1, a2, a3) then
+                    return false
                 end
             end
         end
@@ -3036,6 +3048,8 @@ local function BattleTeamSequence(team, route)
 end
 
 function ns.AutoRouting:LoadTeamWithFallbackChain(startTeamName, routeObj, deferRefresh, resetPriority)
+    -- Do not change the selected team when the client cannot change its pets.
+    if InCombatLockdown() or (C_PetBattles and C_PetBattles.IsInBattle()) then return false end
     if routeObj and ns._reviveHoldRouteKey and ns.db.routeMappings
         and ns.db.routeMappings[ns._reviveHoldRouteKey] == routeObj and ns:IsRevivePetCooldownReady() then
         resetPriority = true
@@ -3068,7 +3082,21 @@ function ns.AutoRouting:LoadTeamWithFallbackChain(startTeamName, routeObj, defer
         ns.db.selectedTeamIdx = teamIndex
         self:ApplyTeamData(team, requireHealthy, evaluation, deferRefresh, resetPriority and team == self:FindTeamByName(fallbackCandScratch[1]))
         if canApplyNow and team ~= curTeam and ns.ShowUIFeedback and not ns._battleEndReportPending and ns.db.settings.battleEndTeamReport ~= false then
-            ns:ShowUIFeedback(ns:TF("已切换到 %s 号队伍", BattleTeamSequence(team, routeObj)))
+            local revision = teamEquipRevision
+            local sequence = BattleTeamSequence(team, routeObj)
+            -- Last slot starts at 0.12s and retries skills up to 0.40s later.
+            C_Timer.After(0.6, function()
+                if revision ~= teamEquipRevision or ns.db.teams[ns.db.selectedTeamIdx] ~= team
+                    or ns._battleEndReportPending or ns.db.settings.battleEndTeamReport == false
+                    or InCombatLockdown() or (C_PetBattles and C_PetBattles.IsInBattle()) then return end
+                local text = self:IsCurrentLoadoutHealthyAndReady(team)
+                    and ns:TF("已切换到 %s 号队伍", sequence)
+                    or "|cffff4040" .. ns:TF("%s 号队伍 · %s", sequence, ns:T("尚未就绪")) .. "|r"
+                ns:ShowUIFeedback(text)
+                if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+                    DEFAULT_CHAT_FRAME:AddMessage("|cff10b981[Wish Pet Tactics]|r " .. text)
+                end
+            end)
         end
     end
     local checkReviveTeam1 = (routeObj ~= nil) and (routeObj.reviveLoadTeam1 ~= false)
@@ -5036,20 +5064,16 @@ local function CaptureBattleEndLoadout()
     return petIDs
 end
 
-local function GetSameSpeciesReplacementSlots(previousPetIDs)
+local function GetReplacementSlots(previousPetIDs)
     local changedSlots = {}
     for slot = 1, 3 do
         local previousPetID = previousPetIDs and previousPetIDs[slot]
         local currentPetID = C_PetJournal.GetPetLoadOutInfo(slot)
-        if previousPetID and currentPetID and previousPetID ~= currentPetID then
-            local previousSpecies = C_PetJournal.GetPetInfoByPetID(previousPetID)
-            local currentSpecies = C_PetJournal.GetPetInfoByPetID(currentPetID)
-            if previousSpecies and currentSpecies and previousSpecies == currentSpecies then
-                changedSlots[#changedSlots + 1] = tostring(slot)
-            end
+        if currentPetID and previousPetID ~= currentPetID then
+            changedSlots[#changedSlots + 1] = tostring(slot)
         end
     end
-    return table.concat(changedSlots, "、")
+    return table.concat(changedSlots, (ns.locale == "zhCN" or ns.locale == "zhTW") and "、" or ", ")
 end
 
 local function GetBattleReportRoute(currentTeam)
@@ -5089,8 +5113,8 @@ local function ShowBattleEndTeamReport(previousTeam, previousPetIDs)
     else
         local routing = ns.AutoRouting
         local currentHealthy = routing:IsCurrentLoadoutHealthyAndReady(currentTeam)
-        local currentStatus = currentHealthy and ns:T("健康") or ns:T("尚未健康")
-        local changedSlots = (currentTeam == previousTeam) and GetSameSpeciesReplacementSlots(previousPetIDs) or ""
+        local currentStatus = currentHealthy and ns:T("健康") or ns:T("尚未就绪")
+        local changedSlots = (currentTeam == previousTeam) and GetReplacementSlots(previousPetIDs) or ""
         local route = GetBattleReportRoute(currentTeam)
         local sequence = BattleTeamSequence(currentTeam, route)
 
@@ -5103,6 +5127,9 @@ local function ShowBattleEndTeamReport(previousTeam, previousPetIDs)
             return
         elseif currentTeam ~= previousTeam then
             reportText = ns:TF("已切换到 %s 号队伍", sequence)
+            if not currentHealthy then
+                reportText = "|cffff4040" .. ns:TF("%s 号队伍 · %s", sequence, currentStatus) .. "|r"
+            end
         elseif changedSlots ~= "" then
             reportText = ns:TF("%s 号队伍已换宠（%s 号槽）· %s", sequence, changedSlots, currentStatus)
         else

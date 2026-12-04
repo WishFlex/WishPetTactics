@@ -16,6 +16,9 @@ else
 
     if LOCALE == "zhTW" then
         activeDict = {
+            ["正在对战，无法覆盖当前队伍，请在战斗结束后导入"] = "正在對戰，無法覆寫目前隊伍，請在戰鬥結束後匯入",
+            ["队伍已保存，本场战斗继续使用原队伍和脚本；战后可选择新队伍"] = "隊伍已儲存，本場戰鬥繼續使用原隊伍與腳本；戰後可選擇新隊伍",
+            ["尚未就绪"] = "尚未就緒",
             ["点击打开练级队列"] = "點擊開啟練級佇列",
             ["最多只能设置两个经验槽"] = "最多只能設定兩個經驗欄位",
             ["经验槽：没有足够的不同存活练级宠物"] = "經驗欄位：沒有足夠的不同存活練級寵物",
@@ -1121,6 +1124,9 @@ else
         }
     else
         activeDict = {
+            ["正在对战，无法覆盖当前队伍，请在战斗结束后导入"] = "Cannot overwrite the active team during a pet battle. Import it after the battle ends.",
+            ["队伍已保存，本场战斗继续使用原队伍和脚本；战后可选择新队伍"] = "Team saved. This battle keeps its current team and script; select the new team after battle.",
+            ["尚未就绪"] = "not ready yet",
             ["点击打开练级队列"] = "Click to open the leveling queue",
             ["最多只能设置两个经验槽"] = "You can set up to two leveling slots",
             ["经验槽：没有足够的不同存活练级宠物"] = "Leveling slots: not enough distinct living queue pets",

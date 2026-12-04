@@ -1,5 +1,21 @@
 # 更新说明 / Changelog
 
+## 6.2.7
+
+### 中文
+- 修复对战中导入队伍后，选中队伍和脚本变化但场上宠物无法切换造成的不匹配：新队伍只保存，当前战斗继续使用原队伍与脚本；覆盖正在对战的队伍需在战后进行，并在写入前检查整批导入。
+- 换队提示延后核验实际就绪状态，避免异步装队尚未完成就误报成功；失效的延迟提示会取消。
+- 补齐不同物种备用宠物的换宠提示；未就绪的队伍显示准确状态，屏幕与本地聊天内容保持一致。
+- 就绪检查增加重复宠物及配置技能校验；战斗锁定时不再更改选中队伍并误报加载成功。
+- 新提示和更新引导同步简中、繁中、英文。Lua 语法、本地化及模拟回归通过；真实游戏内完整验证仍待确认。
+
+### English
+- Fixed active script/loadout mismatches caused by importing teams during battle. New teams are saved without replacing the active selection or script; overwriting the active team requires leaving battle, with the entire batch checked before writes.
+- Delayed switch notices until actual readiness is verified, preventing premature success reports during asynchronous equipping and cancelling stale notices.
+- Added different-species backup replacement reports and accurate unready status, with matching toast and local chat messages.
+- Added duplicate-pet and configured-ability readiness checks, and prevented selection changes or false load success while switching is blocked.
+- Localized new notices and guide entries in Simplified Chinese, Traditional Chinese and English. Lua syntax, localization and mocked regressions passed; full live validation remains pending.
+
 ## 6.2.5
 
 ### 中文

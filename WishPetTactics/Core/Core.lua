@@ -2355,6 +2355,20 @@ function ns:CommitImportedTeams(parsedTeams, conflictResolution, targetContext, 
     end
 
     importLookup = importLookup or CreateImportTeamLookup(ns.db.teams)
+    local battleInProgress = C_PetBattles and C_PetBattles.IsInBattle()
+    local currentTeam = ns.db.teams[ns.db.selectedTeamIdx]
+    local previousSelectedIdx = ns.db.selectedTeamIdx
+    local previousDirty = ns.staging.isDirty
+    -- Preflight the whole batch before changing anything. Overwriting the
+    -- active team's script would otherwise change execution mid-battle.
+    if battleInProgress and conflictResolution == "OVERWRITE" and currentTeam then
+        for _, newTeam in ipairs(parsedTeams) do
+            local index = self:FindMatchingExistingTeamIndex(newTeam, importLookup)
+            if index and ns.db.teams[index] == currentTeam then
+                return false, self:T("正在对战，无法覆盖当前队伍，请在战斗结束后导入")
+            end
+        end
+    end
     if not conflictResolution then
         local conflicts, conflictSeen = {}, {}
         for _, newTeam in ipairs(parsedTeams) do
@@ -2508,10 +2522,10 @@ function ns:CommitImportedTeams(parsedTeams, conflictResolution, targetContext, 
     end
 
     self:MarkRoutesDirty()
-    ns.db.selectedTeamIdx = math.min(lastIdx, #ns.db.teams)
-    ns.staging.isDirty = false
+    ns.db.selectedTeamIdx = battleInProgress and previousSelectedIdx or math.min(lastIdx, #ns.db.teams)
+    ns.staging.isDirty = battleInProgress and previousDirty or false
 
-    if lastBoundRouteKey then
+    if lastBoundRouteKey and not battleInProgress then
         ns.db.lastActiveRouteKey = lastBoundRouteKey
         if ns.RoutingModal and (targetContext ~= nil or not ns.RoutingModal.selectedKey) then
             ns.RoutingModal.pendingTargetID = nil
@@ -2520,7 +2534,7 @@ function ns:CommitImportedTeams(parsedTeams, conflictResolution, targetContext, 
         end
     end
 
-    if ns.db.teams[ns.db.selectedTeamIdx] then
+    if not battleInProgress and ns.db.teams[ns.db.selectedTeamIdx] then
         ns.AutoRouting:ApplyTeamData(ns.db.teams[ns.db.selectedTeamIdx], nil, nil, true)
     end
     if ns.RefreshAllUI then ns:RefreshAllUI() end
@@ -2535,6 +2549,9 @@ function ns:CommitImportedTeams(parsedTeams, conflictResolution, targetContext, 
     local uncollectedNote = (#missingReport > 0) and self:TF(" (发现 %d 只未收集宠物)", missingSpeciesCount) or ""
     local msg = self:TF("导入完成：新增 %d 支，覆盖 %d 支，跳过 %d 支，绑定目标 %d 支%s！",
         addedCount, overwrittenCount, skippedCount, matchedTargetCount, uncollectedNote)
+    if battleInProgress then
+        msg = msg .. "\n" .. self:T("队伍已保存，本场战斗继续使用原队伍和脚本；战后可选择新队伍")
+    end
     return true, msg, committedTeamsList
 end
 
