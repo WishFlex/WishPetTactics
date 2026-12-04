@@ -2,15 +2,21 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.7"
+local UPDATE_VERSION = "6.2.8"
 local entries = {
+    {
+        title = {"队伍战术备注编辑", "隊伍戰術備註編輯", "Editable team strategy notes"},
+        detail = {"查看战术备注窗口新增新建、编辑和保存按钮；支持空备注输入，点击保存生效，取消或关闭不保存。", "查看戰術備註視窗新增新增、編輯與儲存按鈕；支援空備註輸入，點擊儲存生效，取消或關閉不儲存。", "Added New, Edit and Save actions to strategy notes, including empty notes. Save commits changes; cancelling or closing leaves stored notes unchanged."},
+        action = "targets",
+    },
+}
+local history = {
     {
         title = {"对战中导入保护", "對戰中匯入保護", "In-battle import protection"},
         detail = {"对战中导入新队伍只保存，不切换当前队伍与脚本；覆盖当前对战队伍需战后进行，避免脚本与场上宠物不匹配。", "對戰中匯入新隊伍僅儲存，不切換目前隊伍與腳本；覆寫目前對戰隊伍需戰後進行，避免腳本與場上寵物不符。", "Importing teams during battle saves them without changing the active team or script. Overwrite the active team after battle to avoid script/loadout mismatches."},
         action = "targets",
     },
-}
-local history = {
+
     {
         title = {"换队与提示一致性", "換隊與提示一致性", "Team switch and notice consistency"},
         detail = {"换队提示延后核验实际就绪状态；补齐不同物种备用宠提示，并检查重复占槽与技能配置，屏幕和本地聊天信息保持一致。", "換隊提示延後核驗實際就緒狀態；補齊不同物種備用寵提示，並檢查重複占欄與技能設定，畫面與本機聊天資訊保持一致。", "Verify readiness before switch notices, report different-species backup replacements, check duplicate pets and configured abilities, and keep toast and local chat messages consistent."},

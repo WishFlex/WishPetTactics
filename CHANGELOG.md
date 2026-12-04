@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 6.2.8
+
+### 中文
+- 查看战术备注窗口新增“新建”“编辑”“保存”按钮，支持修改已有备注、新建备注及清空备注；只有点击保存才写入，取消或关闭不保存。
+- 修复空备注编辑区难以点击的问题，没有备注的队伍也可直接输入和保存；普通队伍和目标关联队伍菜单均可打开备注窗口。
+- 新增文案与更新引导同步简中、繁中、英文。备注编辑、导入保护、换队提示及双经验槽模拟回归通过，Lua 语法与本地化检查通过；真实游戏内显示仍需确认。
+
+### English
+- Added New, Edit and Save actions to the strategy notes viewer. Existing notes can be edited, new notes created, and notes cleared; only Save commits changes, while cancelling or closing discards unsaved edits.
+- Fixed the empty editor's clickable area so teams without notes can accept and save text. Notes remain accessible from regular and target-linked team menus.
+- Localized new text and guide entries in Simplified Chinese, Traditional Chinese and English. Notes, import protection, team reporting and dual-slot mocked regressions passed, along with Lua syntax and localization checks; live UI validation remains pending.
+
 ## 6.2.7
 
 ### 中文

@@ -121,21 +121,52 @@ function ns:ShowTeamNotes(team)
         frame.title:SetJustifyH("LEFT")
         local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
         scroll:SetPoint("TOPLEFT", 16, -45)
-        scroll:SetPoint("BOTTOMRIGHT", -34, 16)
+        scroll:SetPoint("BOTTOMRIGHT", -34, 54)
         local text = CreateFrame("EditBox", nil, scroll)
         text:SetMultiLine(true)
         text:SetAutoFocus(false)
         text:SetFontObject(GameFontHighlight)
         text:SetWidth(420)
+        text:SetHeight(280)
         text:SetScript("OnEscapePressed", function(self) self:ClearFocus(); frame:Hide() end)
         scroll:SetScrollChild(text)
         frame.text = text
+        local new = Theme:CreateFlatButton(frame, 90, 26, ns:T("新建"))
+        new:SetPoint("BOTTOMLEFT", 16, 14)
+        new:SetScript("OnClick", function()
+            text:SetText("")
+            scroll:SetVerticalScroll(0)
+            text:SetFocus()
+        end)
+        local edit = Theme:CreateFlatButton(frame, 90, 26, ns:T("编辑"))
+        edit:SetPoint("LEFT", new, "RIGHT", 8, 0)
+        edit:SetScript("OnClick", function() text:SetFocus() end)
+        local cancel = Theme:CreateFlatButton(frame, 90, 26, "取消")
+        cancel:SetPoint("BOTTOMRIGHT", -16, 14)
+        cancel:SetScript("OnClick", function() frame:Hide() end)
+        local save = Theme:CreateActionButton(frame, 90, 26, "保存", "save", "保存备注", "PRIMARY")
+        save:SetPoint("RIGHT", cancel, "LEFT", -8, 0)
+        save:SetScript("OnClick", function()
+            if not frame.team then return end
+            -- Keep an empty override so clearing imported inline notes stays empty.
+            frame.team.rematchNotes = text:GetText() or ""
+            frame:Hide()
+            if ns.RefreshAllUI then ns:RefreshAllUI() end
+        end)
+        frame.save = save
+        frame.new = new
+        frame.edit = edit
+        frame:SetScript("OnHide", function()
+            text:ClearFocus()
+            frame.team = nil
+        end)
         self.TeamNotesPanel = frame
         tinsert(UISpecialFrames, frame:GetName())
     end
     local frame = self.TeamNotesPanel
+    frame.team = team
     frame.title:SetText(team.name or "")
-    frame.text:SetText(team.rematchNotes or team.inlineNote or self:ForumText("此队伍没有战术备注", "此隊伍沒有戰術備註", "No strategy notes for this team"))
+    frame.text:SetText(team.rematchNotes or team.inlineNote or "")
     frame.text:SetCursorPosition(0)
     frame.text:ClearFocus()
     frame:Show()

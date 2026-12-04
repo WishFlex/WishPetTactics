@@ -741,6 +741,8 @@ else
             ["确认改名"] = "確認改名",
             ["清空备注"] = "清空備註",
             ["保存备注"] = "儲存備註",
+            ["新建"] = "新增",
+            ["编辑"] = "編輯",
 
             -- 战斗 HUD 与快捷键
             ["滚轮向上"] = "滾輪向上",
@@ -1829,7 +1831,9 @@ else
             ["恢复默认名"] = "Reset Name",
             ["确认改名"] = "Rename",
             ["清空备注"] = "Clear Note",
-            ["保存备注"] = "Save Pet Note",
+            ["保存备注"] = "Save Notes",
+            ["新建"] = "New",
+            ["编辑"] = "Edit",
             ["队伍名称:"] = "Team Name:",
             ["队伍名称："] = "Team Name:",
             ["左键点 [+] 选宠或拖入槽位 | 右键设为经验槽 | 点击小格选技能"] = "Click [+] or drag a pet into a slot | Right-click for leveling | Click an ability slot",
