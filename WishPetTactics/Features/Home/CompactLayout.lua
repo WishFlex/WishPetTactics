@@ -1002,6 +1002,9 @@ local function MakeRightSlot(parent, slot)
         ab.icon:SetPoint("BOTTOMRIGHT", -2, 2)
         ab.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         ab.icon:SetTexture(EMPTY_PET_ICON)
+        ab.variantLabel = ab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        ab.variantLabel:SetPoint("BOTTOMRIGHT", -2, 2)
+        ab.variantLabel:SetShadowOffset(1, -1)
         ab.col = col
         ab:SetScript("OnEnter", function(self)
             self:SetBackdropBorderColor(unpack(Theme.Colors.borderBlue))
@@ -1178,6 +1181,10 @@ function ns:ShowCompactAbilityPicker(anchor, card, slot, col)
             btn.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             btn.marker = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             btn.marker:SetPoint("BOTTOMRIGHT", -2, 2)
+            local variantLabel = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            variantLabel:SetPoint("TOPLEFT", 3, -3)
+            variantLabel:SetShadowOffset(1, -1)
+            variantLabel:SetText(tostring(i))
             btn:SetScript("OnEnter", function(self)
                 self:SetBackdropBorderColor(unpack(Theme.Colors.borderBlue))
                 if self.locked then
@@ -1946,6 +1953,7 @@ function ns:RefreshLoadoutCabin()
             ab.abID = selected
             ab.speciesID = spID
             ab:SetShown(selected ~= nil and selected > 0)
+            ab.variantLabel:SetText(selected and selected > 0 and (selected == first and "1" or "2") or "")
             if selected and selected > 0 then
                 local _, icon = C_PetJournal.GetPetAbilityInfo(selected)
                 ab.icon:SetTexture(icon or EMPTY_PET_ICON)

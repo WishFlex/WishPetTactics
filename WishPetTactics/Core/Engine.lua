@@ -369,6 +369,72 @@ function ns.SearchFilter:IsPetFilterActive()
         or (st.movesetSpecies ~= nil)
 end
 
+local BREED_QUALITY_VALUES = { 0.5, 0.550000011920929, 0.600000023841858, 0.649999976158142, 0.699999988079071, 0.75 }
+local BREED_OFFSETS = {
+    [3] = { 5, 5, 5 }, [4] = { 0, 20, 0 }, [5] = { 0, 0, 20 },
+    [6] = { 20, 0, 0 }, [7] = { 9, 9, 0 }, [8] = { 0, 9, 9 },
+    [9] = { 9, 0, 9 }, [10] = { 4, 9, 4 }, [11] = { 4, 4, 9 },
+    [12] = { 9, 4, 4 },
+}
+local BREED_NAMES = {
+    [3] = "B/B", [4] = "P/P", [5] = "S/S", [6] = "H/H", [7] = "H/P",
+    [8] = "P/S", [9] = "H/S", [10] = "P/B", [11] = "S/B", [12] = "H/B",
+}
+
+local function RoundBreedStat(value)
+    return math.floor(value * 0.01 + 0.5) / 0.01
+end
+
+-- BattlePetBreedID v1.44.1 weighs HP by 1/5 and uses the lowest error.
+-- Only levels 1 and 2 round before comparing and use species pools to break
+-- ambiguity. Higher levels compare all breeds in ID order.
+local function CalculatePetBreed(speciesID, quality, level, maxHP, power, speed, wild, flying)
+    local base = ns.BreedBaseStats and ns.BreedBaseStats[speciesID]
+    if not base or not quality or not level or level < 1 or not maxHP or not power or not speed then return nil end
+    local minQuality, maxQuality = quality, quality
+    -- The upstream Retail metadata comparison uses the text Interface field,
+    -- so unknown quality is evaluated across all six rarity multipliers.
+    if quality < 1 then minQuality, maxQuality = 1, #BREED_QUALITY_VALUES end
+    if not BREED_QUALITY_VALUES[maxQuality] then return nil end
+
+    local wildHPFactor = wild and 1.2 or 1
+    local wildPowerFactor = wild and (level < 6 and 1.4 or 1.25) or 1
+    local targetHP, targetPower, targetSpeed = maxHP * 100, power * 100, speed * 100
+    if flying then targetSpeed = targetSpeed / 1.5 end
+    local lowLevel = level <= 2
+    local pool = lowLevel and ns.BreedSpeciesPools and ns.BreedSpeciesPools[speciesID]
+    if pool and not pool[1] then pool = nil end
+
+    local bestBreed, bestDiff
+    for rarity = minQuality, maxQuality do
+        local scale = BREED_QUALITY_VALUES[rarity] * 20 * level
+        local closest, minDiff, tied
+        for index = 1, pool and #pool or 10 do
+            local breedID = pool and pool[index] or index + 2
+            local offset = BREED_OFFSETS[breedID]
+            local hp = ((base[1] * 10 + offset[1]) * scale * 5 + 10000) / wildHPFactor
+            local attack = (base[2] * 10 + offset[2]) * scale / wildPowerFactor
+            local speedStat = (base[3] * 10 + offset[3]) * scale
+            if lowLevel then
+                hp, attack, speedStat = RoundBreedStat(hp), RoundBreedStat(attack), RoundBreedStat(speedStat)
+            end
+            local diff = math.abs(hp - targetHP) / 5 + math.abs(attack - targetPower) + math.abs(speedStat - targetSpeed)
+            if not minDiff or diff < minDiff then
+                closest, minDiff, tied = breedID, diff, false
+            elseif diff == minDiff then
+                tied = true
+            end
+        end
+        if not bestDiff or minDiff < bestDiff then
+            bestDiff = minDiff
+            bestBreed = closest
+            if lowLevel and tied then bestBreed = nil end
+        end
+        if lowLevel and minDiff == 0 then break end
+    end
+    return bestBreed
+end
+
 function ns.SearchFilter:GetPetBreed(petID, speciesID, maxHealth, power, speed, level, rarity)
     local cache = (not ns._petCacheDirty) and ns._petCache or nil
     if petID and cache and cache.breeds then
@@ -378,58 +444,12 @@ function ns.SearchFilter:GetPetBreed(petID, speciesID, maxHealth, power, speed, 
         end
     end
 
-    local computed = "B/B"
-    if petID and _G.GetBreedID_Journal then
-        local ok, breedID = pcall(_G.GetBreedID_Journal, petID)
-        if ok and breedID and _G.RetrieveBreedName then
-            local bName = _G.RetrieveBreedName(breedID)
-            if bName and bName ~= "" then
-                if cache and cache.breeds then
-                    cache.breeds[petID] = bName
-                end
-                return bName
-            end
-        end
-    end
-
-    maxHealth = (maxHealth and maxHealth > 100) and maxHealth or 150
-    power = (power and power > 0) and power or 10
-    speed = (speed and speed > 0) and speed or 10
-
-    local normH = (maxHealth - 100) / 5.0
-    local normP = power
-    local normS = speed
-    local avg = (normH + normP + normS) / 3.0
-    if avg > 0 then
-        local rH = normH / avg
-        local rP = normP / avg
-        local rS = normS / avg
-
-        if rP >= 1.10 and (rP - rS) >= 0.06 and (rP - rH) >= 0.06 then
-            computed = "P/P"
-        elseif rS >= 1.10 and (rS - rP) >= 0.06 and (rS - rH) >= 0.06 then
-            computed = "S/S"
-        elseif rH >= 1.10 and (rH - rP) >= 0.06 and (rH - rS) >= 0.06 then
-            computed = "H/H"
-        elseif rP >= 1.01 and rS >= 1.01 and rH < 0.97 then
-            computed = "P/S"
-        elseif rH >= 1.01 and rP >= 1.01 and rS < 0.97 then
-            computed = "H/P"
-        elseif rH >= 1.01 and rS >= 1.01 and rP < 0.97 then
-            computed = "H/S"
-        elseif rP >= 1.04 and math.abs(rH - rS) < 0.06 then
-            computed = "P/B"
-        elseif rS >= 1.04 and math.abs(rH - rP) < 0.06 then
-            computed = "S/B"
-        elseif rH >= 1.04 and math.abs(rP - rS) < 0.06 then
-            computed = "H/B"
-        end
-    end
-
-    if petID and cache and cache.breeds then
+    local breedID = CalculatePetBreed(speciesID, rarity, level, maxHealth, power, speed, false, false)
+    local computed = BREED_NAMES[breedID]
+    if computed and petID and cache and cache.breeds then
         cache.breeds[petID] = computed
     end
-    return computed
+    return computed or "?"
 end
 
 function ns.SearchFilter:GetFullPetData(petID)
@@ -2963,9 +2983,8 @@ function ns.AutoRouting:EnsurePreparedRouteAndTeam(targetChanged)
             if not match then return end
             route, rKey = match.route, match.key
         end
-        ns.db.lastActiveRouteKey = rKey
         if ns.temporaryTeamActive then
-            if not RouteContainsTeam(route, currentTeam and currentTeam.name) then return end
+            if not (directMatch and targetChanged) and not RouteContainsTeam(route, currentTeam and currentTeam.name) then return end
             ns.temporaryTeamActive = false
         end
     else
@@ -2973,7 +2992,8 @@ function ns.AutoRouting:EnsurePreparedRouteAndTeam(targetChanged)
         ResetScenarioSelection()
         ns:UpdateDungeonStageBanner(nil)
         if ns.temporaryTeamActive then
-            if not RouteContainsTeam(route, currentTeam and currentTeam.name) then return end
+            local explicitTargetRoute = targetChanged and route and route.teams and #route.teams > 0
+            if not explicitTargetRoute and not RouteContainsTeam(route, currentTeam and currentTeam.name) then return end
             ns.temporaryTeamActive = false
         end
         if not route and currentTeam and currentTeam.name then
@@ -2981,17 +3001,19 @@ function ns.AutoRouting:EnsurePreparedRouteAndTeam(targetChanged)
             if rKey then ns.db.lastActiveRouteKey = rKey end
         end
         if not route and ns.db.lastActiveRouteKey then
-            route = ns.db.routeMappings[ns.db.lastActiveRouteKey]
+            rKey = ns.db.lastActiveRouteKey
+            route = ns.db.routeMappings[rKey]
         end
     end
 
     if route and route.teams and #route.teams > 0 then
+        ns.db.lastActiveRouteKey = rKey
         ns.temporaryTeamActive = false
         local targetTeam = nil
         if route.reviveLoadTeam1 ~= false and ns:IsRevivePetCooldownReady() then
             targetTeam = self:FindTeamByName(route.teams[1])
         end
-        if targetTeam and ns._reviveHoldRouteKey == rKey and not ns._reviveResetPending then return end
+        if targetTeam and targetTeam == currentTeam and ns._reviveHoldRouteKey == rKey and not ns._reviveResetPending then return end
         local resetPriority = targetTeam and ns._reviveResetPending
         if targetTeam and targetTeam == currentTeam and not resetPriority and self:IsCurrentLoadoutHealthyAndReady(currentTeam) then
             return
@@ -3102,10 +3124,13 @@ function ns.AutoRouting:LoadTeamWithFallbackChain(startTeamName, routeObj, defer
     local checkReviveTeam1 = (routeObj ~= nil) and (routeObj.reviveLoadTeam1 ~= false)
     if checkReviveTeam1 and ns:IsRevivePetCooldownReady() then
         local team1, tIdx1 = self:FindTeamByName(fallbackCandScratch[1])
-        if team1 and (resetPriority or not IsInScenario() or self:CanTeamFight(team1, true, evaluation)) then
+        if team1 then
             if not resetPriority and curTeam == team1 and self:IsCurrentLoadoutHealthyAndReady(team1) then
                 return true
             end
+            -- A ready revive takes priority over health-based fallback. When
+            -- returning from another team, restore the saved original pets.
+            resetPriority = resetPriority or curTeam ~= team1
             ApplyTeamAndNotify(team1, tIdx1, IsInScenario())
             return true
         end
@@ -3468,18 +3493,6 @@ function ns.AutoRouting:GetManualTargetNPCID()
 end
 
 -- ==================== 4. 宠物对战中「无框体纯文本头像下方属性显示」组件（单框体精准刷新） ====================
-local BREED_QUALITY_VALUES = { 0.5, 0.55, 0.6, 0.65, 0.7, 0.75 }
-local BREED_OFFSETS = {
-    [3] = { 5, 5, 5 }, [4] = { 0, 20, 0 }, [5] = { 0, 0, 20 },
-    [6] = { 20, 0, 0 }, [7] = { 9, 9, 0 }, [8] = { 0, 9, 9 },
-    [9] = { 9, 0, 9 }, [10] = { 4, 9, 4 }, [11] = { 4, 4, 9 },
-    [12] = { 9, 4, 4 },
-}
-local BREED_NAMES = {
-    [3] = "B/B", [4] = "P/P", [5] = "S/S", [6] = "H/H", [7] = "H/P",
-    [8] = "P/S", [9] = "H/S", [10] = "P/B", [11] = "S/B", [12] = "H/B",
-}
-
 local speciesBreedSummaries = {}
 function ns:GetSpeciesBreedSummary(speciesID)
     local cached = speciesID and speciesBreedSummaries[speciesID]
@@ -3532,52 +3545,6 @@ function ns:UpdateBattleBreedTooltip(tip, owner, index)
     tip:SetHeight(height + text:GetStringHeight() + 10)
 end
 
-local function RoundBreedStat(value)
-    return math.floor(value * 0.01 + 0.5) / 0.01
-end
-
-local function CalculateBattleBreed(speciesID, quality, level, maxHP, power, speed, wild, flying)
-    local base = ns.BreedBaseStats and ns.BreedBaseStats[speciesID]
-    if not base or not quality or quality < 1 or quality > 6 or not level or level < 1 then return nil end
-    local ql = BREED_QUALITY_VALUES[quality] * 20 * level
-    local wildHPFactor, wildPowerFactor = 1, 1
-    if wild then
-        wildHPFactor = 1.2
-        wildPowerFactor = (level < 6) and 1.4 or 1.25
-    end
-    local targetHP, targetPower, targetSpeed = maxHP * 100, power * 100, speed * 100
-    if flying then targetSpeed = targetSpeed / 1.5 end
-
-    local pool = ns.BreedSpeciesPools and ns.BreedSpeciesPools[speciesID]
-    local bestBreed, bestDiff, ties
-    for breedID = 3, 12 do
-        local allowed = not pool
-        if pool then
-            for i = 1, #pool do
-                if pool[i] == breedID then allowed = true; break end
-            end
-        end
-        if allowed then
-            local offset = BREED_OFFSETS[breedID]
-            local hp = ((base[1] * 10 + offset[1]) * ql * 5 + 10000) / wildHPFactor
-            local pwr = (base[2] * 10 + offset[2]) * ql / wildPowerFactor
-            local spd = (base[3] * 10 + offset[3]) * ql
-            if level <= 2 then
-                hp, pwr, spd = RoundBreedStat(hp), RoundBreedStat(pwr), RoundBreedStat(spd)
-            end
-            local diff = math.abs(hp - targetHP) / 5
-                + math.abs(pwr - targetPower) + math.abs(spd - targetSpeed)
-            if not bestDiff or diff < bestDiff then
-                bestBreed, bestDiff, ties = breedID, diff, 1
-            elseif diff == bestDiff then
-                ties = ties + 1
-            end
-        end
-    end
-    if ties == 1 then return bestBreed end
-    return nil
-end
-
 local function UpdateSingleUnitFrameBreed(unitFrame, owner, slotIndex, isMainHeader)
     if not unitFrame or not owner or not slotIndex then return end
     if not C_PetBattles or not C_PetBattles.IsInBattle() then return end
@@ -3599,18 +3566,34 @@ local function UpdateSingleUnitFrameBreed(unitFrame, owner, slotIndex, isMainHea
     local rawRarity = C_PetBattles.GetBreedQuality(owner, slotIndex)
     local rarity = (rawRarity or 0) + 1
 
-    local level = C_PetBattles.GetLevel(owner, slotIndex) or 1
-    local maxHP = C_PetBattles.GetMaxHealth(owner, slotIndex) or 0
-    local power = C_PetBattles.GetPower(owner, slotIndex) or 0
     local isEnemy = owner == ((Enum and Enum.BattlePetOwner and Enum.BattlePetOwner.Enemy) or LE_BATTLE_PET_ENEMY or 2)
-    local wild = C_PetBattles.IsWildBattle and C_PetBattles.IsWildBattle() and isEnemy
-    local flying = C_PetBattles.GetPetType(owner, slotIndex) == 3
-    if flying and not isEnemy then
-        local health = C_PetBattles.GetHealth(owner, slotIndex) or 0
-        flying = health / math.max(1, maxHP) > 0.5
+    local breed
+    -- The battle APIs expose modified stats. For an owned pet in the
+    -- matching loadout slot, use the same unmodified stats as the pet list.
+    if not isEnemy and C_PetJournal and C_PetJournal.GetPetLoadOutInfo then
+        local petID = C_PetJournal.GetPetLoadOutInfo(slotIndex)
+        if petID then
+            local journalSpecies, _, journalLevel = C_PetJournal.GetPetInfoByPetID(petID)
+            if journalSpecies == speciesID then
+                local _, journalMaxHP, journalPower, journalSpeed, journalRarity = C_PetJournal.GetPetStats(petID)
+                breed = ns.SearchFilter:GetPetBreed(petID, journalSpecies, journalMaxHP, journalPower,
+                    journalSpeed, journalLevel, journalRarity)
+            end
+        end
     end
-    local breedID = CalculateBattleBreed(speciesID, rarity, level, maxHP, power, speed, wild, flying)
-    local breed = BREED_NAMES[breedID] or "?"
+    if not breed then
+        local level = C_PetBattles.GetLevel(owner, slotIndex)
+        local maxHP = C_PetBattles.GetMaxHealth(owner, slotIndex)
+        local power = C_PetBattles.GetPower(owner, slotIndex)
+        local wild = isEnemy and C_PetBattles.IsWildBattle and C_PetBattles.IsWildBattle()
+        local flying = C_PetBattles.GetPetType(owner, slotIndex) == 3
+        if flying and not isEnemy then
+            local health = C_PetBattles.GetHealth(owner, slotIndex) or 0
+            flying = health / math.max(1, maxHP or 0) > 0.5
+        end
+        local breedID = CalculatePetBreed(speciesID, rarity, level, maxHP, power, speed, wild, flying)
+        breed = BREED_NAMES[breedID] or "?"
+    end
     local qCol = ns.Theme.QualityColors[rarity] or ns.Theme.QualityColors[2]
     local hexCol = string.sub(qCol[4], 1, 10)
 

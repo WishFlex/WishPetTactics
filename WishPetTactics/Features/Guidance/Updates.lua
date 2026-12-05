@@ -2,15 +2,43 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.8"
+local UPDATE_VERSION = "6.2.11"
 local entries = {
+    {
+        title = {"修复己方战斗属性显示", "修復己方戰鬥屬性顯示", "Fixed allied pet breed labels"},
+        detail = {"己方宠物的属性按图鉴数据判定，增速等战斗效果只改变实时数值，不改变 P/P 或 S/S 等属性标签。", "己方寵物的屬性依圖鑑資料判定，加速等戰鬥效果只改變即時數值，不改變 P/P 或 S/S 等屬性標籤。", "Allied pet breeds use journal stats. Battle effects such as speed buffs change live stats while the P/P or S/S breed label stays fixed."},
+        action = "pets",
+    },
+}
+local history = {
+    {
+        title = {"技能图标标注 1 / 2", "技能圖示標註 1 / 2", "Ability icons show 1 or 2"},
+        detail = {"完整模式队伍卡片的技能图标及候选菜单显示该栏第一或第二个技能。", "完整模式隊伍卡片的技能圖示及候選選單顯示該欄第一或第二個技能。", "Full-mode team cards and the ability picker mark the first or second ability in each slot."},
+        action = "slot",
+    },
+    {
+        title = {"宠物属性判定对齐", "寵物屬性判定對齊", "Battle pet breed matching"},
+        detail = {"同步 BattlePetBreedID v1.44.1 正式服数据与属性判定规则。", "同步 BattlePetBreedID v1.44.1 正式服資料與屬性判定規則。", "Synced Retail breed data and calculation rules with BattlePetBreedID v1.44.1."},
+        action = "pets",
+    },
+    {
+        title = {"修复目标自动装队", "修復目標自動載入隊伍", "Fixed target team loading"},
+        detail = {"切到已绑定目标时正确更新路线并装入队伍。开启复活就绪回队时，优先恢复原始 1 队。", "切到已綁定目標時正確更新路線並載入隊伍。開啟復活就緒回隊時，優先恢復原始 1 隊。", "Selecting a bound target updates its route and loads its team. When enabled, a ready Revive Battle Pets prioritizes the original Team 1."},
+        action = "targets",
+    },
+
+    {
+        title = {"修复宠物属性误判", "修復寵物屬性誤判", "Fixed pet breed labels"},
+        detail = {"宠物列表按物种和面板数值识别属性，修复深渊幼蛇 P/S 显示为 P/P 的问题。无法确定时显示问号。", "寵物清單依物種和面板數值辨識屬性，修復深淵幼蛇 P/S 顯示為 P/P 的問題。無法確定時顯示問號。", "The pet list identifies breeds using species and journal stats, fixing P/S Abyssal Slitherlings shown as P/P. Uncertain breeds appear as a question mark."},
+        action = "pets",
+    },
+
     {
         title = {"队伍战术备注编辑", "隊伍戰術備註編輯", "Editable team strategy notes"},
         detail = {"查看战术备注窗口新增新建、编辑和保存按钮；支持空备注输入，点击保存生效，取消或关闭不保存。", "查看戰術備註視窗新增新增、編輯與儲存按鈕；支援空備註輸入，點擊儲存生效，取消或關閉不儲存。", "Added New, Edit and Save actions to strategy notes, including empty notes. Save commits changes; cancelling or closing leaves stored notes unchanged."},
         action = "targets",
     },
-}
-local history = {
+
     {
         title = {"对战中导入保护", "對戰中匯入保護", "In-battle import protection"},
         detail = {"对战中导入新队伍只保存，不切换当前队伍与脚本；覆盖当前对战队伍需战后进行，避免脚本与场上宠物不匹配。", "對戰中匯入新隊伍僅儲存，不切換目前隊伍與腳本；覆寫目前對戰隊伍需戰後進行，避免腳本與場上寵物不符。", "Importing teams during battle saves them without changing the active team or script. Overwrite the active team after battle to avoid script/loadout mismatches."},

@@ -1,5 +1,21 @@
 # 更新说明 / Changelog
 
+## 6.2.11
+
+### 中文
+- 修正宠物属性判定，与 BattlePetBreedID v1.44.1 的正式服物种数据及计算规则对齐；修复深渊幼蛇等宠物在“所有宠物”中误标 P/P 的问题，无法确定时显示问号。
+- 对战中的己方宠物属性改用图鉴里的原始数据判定。增速等战斗效果仍更新实时数值，但不会把原本 P/P 的属性标签误显示为 S/S。
+- 完整模式的队伍技能图标及技能选择菜单标明第 1／第 2 个技能。
+- 修复已绑定目标的自动装队路线状态；启用复活就绪回队时，优先恢复 1 队原始宠物。
+- 简中、繁中、英文更新引导已同步。Lua 语法、属性算法对照及模拟回归通过；尚未完成游戏内实测。
+
+### English
+- Aligned Retail species data and breed calculations with BattlePetBreedID v1.44.1. Fixed incorrect P/P labels in All Pets, including Abyssal Slitherlings; uncertain breeds display a question mark.
+- Allied pets in battle now use their original Pet Journal stats for breed labels. Speed buffs still update live numbers without changing a P/P label to S/S.
+- Full-mode team ability icons and picker choices now mark the first or second ability in each slot.
+- Fixed bound-target auto-loading route state. When the revive-ready return option is enabled, the original Team 1 pets take priority.
+- Updated the guide in Simplified Chinese, Traditional Chinese and English. Lua syntax checks, breed parity checks and simulated regressions passed; live gameplay validation remains pending.
+
 ## 6.2.8
 
 ### 中文
