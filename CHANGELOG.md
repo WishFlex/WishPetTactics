@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 6.2.12
+
+### 中文
+- 更新引导改为纯内容展示，移除条目的点击跳转、箭头及点击完成标记。
+- 关闭引导后，当前版本不再自动弹出；更新到新版本后再次提示，侧边栏仍可手动查看更新日志。
+- 同步简中、繁中和英文说明。Lua 语法、多语言静态检查、三语言模拟及版本提示模拟检查通过；尚未完成游戏内实测。
+
+### English
+- Made update entries informational, removing click navigation, arrows and completion marks.
+- Closing the guide dismisses automatic prompts for the current version until the next update. The changelog remains accessible from the sidebar.
+- Updated Simplified Chinese, Traditional Chinese and English text. Lua syntax, localization checks, three-locale simulations and version-prompt simulations passed; live gameplay validation remains pending.
+
 ## 6.2.11
 
 ### 中文

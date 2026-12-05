@@ -2,15 +2,20 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.11"
+local UPDATE_VERSION = "6.2.12"
 local entries = {
     {
+        title = {"更新引导简化", "更新導覽簡化", "Simplified update guide"},
+        detail = {"更新条目仅展示内容；关闭后当前版本不再自动弹出，新版本更新时再次提示。侧边栏可手动查看更新日志。", "更新項目僅展示內容；關閉後目前版本不再自動彈出，新版本更新時再次提示。側邊欄可手動查看更新日誌。", "Update entries are informational. Closing dismisses automatic prompts for this version until the next update. Reopen the changelog from the sidebar."},
+    },
+}
+local history = {
+{
         title = {"修复己方战斗属性显示", "修復己方戰鬥屬性顯示", "Fixed allied pet breed labels"},
         detail = {"己方宠物的属性按图鉴数据判定，增速等战斗效果只改变实时数值，不改变 P/P 或 S/S 等属性标签。", "己方寵物的屬性依圖鑑資料判定，加速等戰鬥效果只改變即時數值，不改變 P/P 或 S/S 等屬性標籤。", "Allied pet breeds use journal stats. Battle effects such as speed buffs change live stats while the P/P or S/S breed label stays fixed."},
         action = "pets",
     },
-}
-local history = {
+
     {
         title = {"技能图标标注 1 / 2", "技能圖示標註 1 / 2", "Ability icons show 1 or 2"},
         detail = {"完整模式队伍卡片的技能图标及候选菜单显示该栏第一或第二个技能。", "完整模式隊伍卡片的技能圖示及候選選單顯示該欄第一或第二個技能。", "Full-mode team cards and the ability picker mark the first or second ability in each slot."},
@@ -175,39 +180,13 @@ local history = {
     },
     {
         title = {"更新引导", "更新導覽", "Update guide"},
-        detail = {"点击条目查看功能，引导保持打开；侧边栏图标可重新打开。", "點擊項目查看功能，導覽保持開啟；側邊欄圖示可重新開啟。", "Explore an item without closing this guide; reopen it from the sidebar."},
+        detail = {"更新条目仅展示内容；关闭后本版本不再自动提示，侧边栏图标可重新打开。", "更新項目僅展示內容；關閉後本版本不再自動提示，側邊欄圖示可重新開啟。", "Read update details; closing dismisses prompts for this version. Reopen from the sidebar."},
         action = "guide",
     },
 }
 
 local function Localized(values)
     return values[ns.locale == "zhCN" and 1 or ns.locale == "zhTW" and 2 or 3]
-end
-
-local function OpenUpdateAction(action)
-    if action == "guide" then return end
-    local main = ns:CreateMainFrame()
-    ns:ShowMainFrame("HOME")
-    if action == "display" then
-        if not ns.DisplaySettingsPanel or not ns.DisplaySettingsPanel:IsShown() then ns:ToggleDisplaySettings() end
-    elseif action == "targets" then
-        ns:ShowRoutingModal(false, true)
-    elseif action == "pets" then
-        if main.mainUIStyle == "MINIMAL" then
-            ns:OpenMinimalPicker("ALL_PETS")
-        elseif ns.SetCompactLeftMode then
-            ns:SetCompactLeftMode("PETS")
-        else
-            ns:TogglePetPickerDrawer(nil, "PETS", true)
-        end
-    elseif action == "slot" then
-        local card = main.loadoutCards and main.loadoutCards[1]
-        if card and card:IsVisible() then
-            ns:ShowSlotThresholdMenu(card, 1)
-        else
-            ns:ShowRoutingModal(false, true)
-        end
-    end
 end
 
 function ns:ShowUpdateGuide(showHistory)
@@ -245,13 +224,13 @@ function ns:ShowUpdateGuide(showHistory)
         panel.history:SetWordWrap(true)
         local subtitle = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         subtitle:SetPoint("TOPLEFT", 18, -43)
-        subtitle:SetText(Localized({"引导可持续查看，侧边栏可再次打开；点击条目体验", "導覽可持續查看，側邊欄可再次開啟；點擊項目體驗", "Guide stays open; reopen it from the sidebar. Select an item to explore."}))
+        subtitle:SetText(Localized({"关闭后本版本不再自动提示；侧边栏可查看更新日志", "關閉後本版本不再自動提示；側邊欄可查看更新日誌", "Dismiss until the next update; reopen the changelog from the sidebar."}))
         local close = Theme:CreateCloseIconButton(panel, function() panel:Hide() end)
         close:SetPoint("TOPRIGHT", -14, -14)
         panel.rows = {}
         for index, entry in ipairs(entries) do
             local entry = entry
-            local row = CreateFrame("Button", nil, panel, "BackdropTemplate")
+            local row = CreateFrame("Frame", nil, panel, "BackdropTemplate")
             row:SetSize(464, 68)
             row:SetPoint("TOPLEFT", 18, -68 - (index - 1) * 73)
             Theme:ApplyBackdrop(row, Theme.Colors.bgCard, Theme.Colors.border, false)
@@ -264,16 +243,6 @@ function ns:ShowUpdateGuide(showHistory)
             row.detail:SetJustifyH("LEFT")
             row.detail:SetWordWrap(true)
             row.detail:SetText(Localized(entry.detail))
-            local arrow = Theme:CreateArrowTexture(row, 12, "RIGHT")
-            arrow:SetPoint("RIGHT", -10, 0)
-            row:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(unpack(Theme.Colors.borderBlue)) end)
-            row:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(unpack(Theme.Colors.border)) end)
-            row:SetScript("OnClick", function(self)
-                self.title:SetText("|cff10b981✓|r " .. Localized(entry.title))
-                panel:ClearAllPoints()
-                panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -80)
-                OpenUpdateAction(entry.action)
-            end)
             panel.rows[index] = row
         end
         panel:HookScript("OnHide", function() if ns.db then ns.db.lastSeenUpdateVersion = UPDATE_VERSION end end)
