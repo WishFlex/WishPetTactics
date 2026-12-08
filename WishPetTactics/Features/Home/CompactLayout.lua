@@ -2265,10 +2265,7 @@ function ns:InitHomeView(f, header)
     local teamSyncRematchBtn = Theme:CreateActionButton(left, 122, 26, "同步 Rematch", "sync", nil, "WARNING")
     teamSyncRematchBtn:SetPoint("LEFT", teamNewGroupBtn, "RIGHT", 24, 0)
     teamSyncRematchBtn:SetScript("OnClick", function()
-        local ok = ns:MigrateFromRematch(true)
-        if ok then
-            ns:RefreshCompactLeftPanel()
-        end
+        ns:MigrateFromRematch(true)
     end)
     teamSyncRematchBtn:Hide()
     left.teamSyncRematchBtn = teamSyncRematchBtn

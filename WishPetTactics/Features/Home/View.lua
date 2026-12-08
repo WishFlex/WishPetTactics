@@ -1696,11 +1696,7 @@ function ns:ShowTeamMatrixModal()
         local syncRematchBtn = Theme:CreateActionButton(m, 146, 32, "同步 Rematch", "sync", nil, "WARNING")
         syncRematchBtn:SetPoint("RIGHT", importBtn, "LEFT", -10, 0)
         syncRematchBtn:SetScript("OnClick", function()
-            local ok = ns:MigrateFromRematch(true)
-            if ok and m.Refresh then
-                m._treeDirty = true
-                m:Refresh()
-            end
+            ns:MigrateFromRematch(true)
         end)
         m.syncRematchBtn = syncRematchBtn
 

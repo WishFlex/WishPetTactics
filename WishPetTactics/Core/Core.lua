@@ -2710,6 +2710,33 @@ local function IsSameLegacyRematchTeam(self, existing, incoming)
     return true
 end
 
+local function SameRematchValues(a, b)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    for key, value in pairs(a) do
+        if not SameRematchValues(value, b[key]) then return false end
+    end
+    for key in pairs(b) do
+        if a[key] == nil then return false end
+    end
+    return true
+end
+
+local rematchSyncedFields = {
+    "group", "npcID", "npcName", "pets", "speciesLoadout", "abilities", "randomSlots",
+    "hasLevelingSlot", "levelingSlot", "levelingSlots", "levelingFallbacks",
+    "rematchSourceKey", "rematchTargetIDs", "rematchNotes",
+}
+
+local function RematchTeamUnchanged(existing, incoming, sourceName)
+    if existing.rematchSourceName ~= sourceName or not existing.manualAbilities
+        or existing.script ~= (incoming.script or "") then return false end
+    for _, field in ipairs(rematchSyncedFields) do
+        if not SameRematchValues(existing[field], incoming[field]) then return false end
+    end
+    return true
+end
+
 local function CommitRematchTeams(self, parsed, targetOrder, targetNames, overwrite)
     local teams, routes = ns.db.teams, ns.db.routeMappings
     local bySource, byName, usedNames = {}, {}, {}
@@ -2723,6 +2750,7 @@ local function CommitRematchTeams(self, parsed, targetOrder, targetNames, overwr
     local routeKeys = FindRematchRouteKeys(routes)
     local committed, orderByTarget, removeByTarget = {}, {}, {}
     local added, updated, skipped = 0, 0, 0
+    local groupCount = #(ns.db.teamGroups or {})
 
     for _, incoming in ipairs(parsed) do
         local sourceKey, sourceName = incoming.rematchSourceKey, incoming.name
@@ -2754,35 +2782,40 @@ local function CommitRematchTeams(self, parsed, targetOrder, targetNames, overwr
                         incoming.name = existing.name
                     end
                 end
-                local newTargets = {}
-                for _, id in ipairs(incoming.rematchTargetIDs) do newTargets[id] = true end
-                for _, id in ipairs(existing.rematchTargetIDs or {}) do
-                    if not newTargets[id] then
-                        removeByTarget[id] = removeByTarget[id] or {}
-                        removeByTarget[id][incoming.name] = true
+                if RematchTeamUnchanged(existing, incoming, sourceName) then
+                    skipped = skipped + 1
+                else
+                    local newTargets = {}
+                    for _, id in ipairs(incoming.rematchTargetIDs) do newTargets[id] = true end
+                    for _, id in ipairs(existing.rematchTargetIDs or {}) do
+                        if not newTargets[id] then
+                            removeByTarget[id] = removeByTarget[id] or {}
+                            removeByTarget[id][incoming.name] = true
+                        end
                     end
+                    self:OverwriteExistingTeamAt(idx, incoming)
+                    existing.npcID, existing.npcName = incoming.npcID, incoming.npcName
+                    existing.manualAbilities = true
+                    existing.rematchSourceKey = sourceKey
+                    bySource[sourceKey] = idx
+                    existing.rematchSourceName = sourceName
+                    existing.rematchTargetIDs = incoming.rematchTargetIDs
+                    existing.rematchNotes = incoming.rematchNotes
+                    updated = updated + 1
+                    committed[#committed + 1] = existing
                 end
-                self:OverwriteExistingTeamAt(idx, incoming)
-                existing.npcID, existing.npcName = incoming.npcID, incoming.npcName
-                existing.manualAbilities = true
-                existing.rematchSourceKey = sourceKey
-                bySource[sourceKey] = idx
-                existing.rematchSourceName = sourceName
-                existing.rematchTargetIDs = incoming.rematchTargetIDs
-                existing.rematchNotes = incoming.rematchNotes
                 incoming = existing
-                updated = updated + 1
             else
                 local lower = strlower(sourceName)
-                if usedNames[lower] then incoming.name = self:GetUniqueTeamNameForImport(sourceName) end
+                if usedNames[lower] then incoming.name = self:GetUniqueTeamNameForImport(sourceName, {usedNames = usedNames}) end
                 usedNames[strlower(incoming.name)] = true
                 incoming.rematchSourceName = sourceName
                 incoming.script = incoming.script or ns:GetDefaultBattleScript()
                 teams[#teams + 1] = incoming
                 added = added + 1
+                committed[#committed + 1] = incoming
             end
             self:EnsureTeamGroup(incoming.group)
-            committed[#committed + 1] = incoming
             for _, id in ipairs(incoming.rematchTargetIDs) do
                 orderByTarget[id] = orderByTarget[id] or {}
                 orderByTarget[id][#orderByTarget[id] + 1] = incoming
@@ -2790,7 +2823,7 @@ local function CommitRematchTeams(self, parsed, targetOrder, targetNames, overwr
         end
     end
 
-    local changedTargets = {}
+    local changedTargets, routesChanged = {}, false
     for id in pairs(orderByTarget) do changedTargets[id] = true end
     for id in pairs(removeByTarget) do changedTargets[id] = true end
     for id in pairs(changedTargets) do
@@ -2800,6 +2833,7 @@ local function CommitRematchTeams(self, parsed, targetOrder, targetNames, overwr
         if not route and #synced > 0 then
             route = {npcID = id, npcName = targetNames[id], gossipIndex = 1, reviveLoadTeam1 = true}
             routes[tostring(id)] = route
+            routesChanged = true
         end
         if route then
             local syncedNames, ordered, seen = {}, {}, {}
@@ -2828,14 +2862,21 @@ local function CommitRematchTeams(self, parsed, targetOrder, targetNames, overwr
                 seen[name] = true
             end
             for i = nextSynced, #synced do ordered[#ordered + 1] = synced[i].name end
-            route.teams, route.teamName = ordered, ordered[1] or ""
+            local first = ordered[1] or ""
+            if route.teamName ~= first or not SameRematchValues(route.teams, ordered) then
+                route.teams, route.teamName = ordered, first
+                routesChanged = true
+            end
         end
     end
 
-    if #committed > 0 then
+    if #committed > 0 or routesChanged or groupCount ~= #(ns.db.teamGroups or {}) then
         self:MarkRoutesDirty()
-        self:InvalidatePetAndTeamCache()
+        if #committed > 0 then self:InvalidatePetAndTeamCache() end
+        if ns.TeamMatrixModal then ns.TeamMatrixModal._treeDirty = true end
         if ns.RefreshAllUI then ns:RefreshAllUI() end
+    end
+    if #committed > 0 then
         local missing, missingCount = self:CollectMissingPetsForTeams(committed)
         if #missing > 0 and ns.ShowMissingPetsModal then
             C_Timer.After(0.25, function() ns:ShowMissingPetsModal(missing, missingCount) end)

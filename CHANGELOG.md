@@ -1,5 +1,21 @@
 # 更新说明 / Changelog
 
+## 6.2.16
+
+### 中文
+- 普通宠物槽位未设置血量阈值时，默认要求满血，不满血会尝试替换符合条件的宠物。经验槽默认只要求存活，已设置阈值的槽位继续按阈值判断。
+- 开启复活回队选项后，成功使用「复活战斗宠物」才恢复当前目标的 1 队原始宠物，冷却就绪提示与回队触发分开处理。
+- 修复抓宠队伍被上一次训练师路线替换的问题。仅选中已绑定目标时自动装队，清除目标或切到未绑定目标时恢复之前手动选择的队伍，保留已启用的临时队伍。
+- 加快 Rematch 重复同步，跳过内容未变的队伍并合并列表刷新，同时继续同步目标下的队伍顺序。
+- 同步简中、繁中和英文设置说明与更新引导。Lua 语法、本地化检查及模拟回归通过，尚未完成游戏内实测。
+
+### English
+- Ordinary pet slots now require full health when no health threshold is configured and attempt to replace injured pets with eligible alternatives. Leveling slots accept living pets by default, while configured thresholds continue to apply.
+- With the revive-return option enabled, successfully casting Revive Battle Pets restores the selected target's original Team 1 pets. Cooldown-ready notices and team-return triggers are handled separately.
+- Fixed capture teams being replaced by a previous trainer's route. Automatic team loading requires a selected bound target. Clearing it or selecting an unbound target restores the previous manual team or preserves an active temporary team.
+- Improved repeated Rematch synchronization by skipping unchanged team writes and redundant list refreshes while continuing to synchronize team order for each target.
+- Updated settings text and the guide in Simplified Chinese, Traditional Chinese and English. Lua syntax, localization checks and simulated regressions passed. Live gameplay validation remains pending.
+
 ## 6.2.12
 
 ### 中文

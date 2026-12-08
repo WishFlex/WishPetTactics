@@ -553,7 +553,7 @@ function ns:ShowRoutingModal(standalone, preferTeam)
         emptyTeamTxt:Hide()
         rm.emptyTeamTxt = emptyTeamTxt
 
-        local reviveSwitch = Theme:CreateToggleSwitch(rightBox, "当「复活战斗宠物」冷却就绪时，自动切回 1号主力队", 462, true)
+        local reviveSwitch = Theme:CreateToggleSwitch(rightBox, "成功使用「复活战斗宠物」后，自动切回 1号主力队", 462, true)
         reviveSwitch:SetPoint("TOPLEFT", 12, -8)
         reviveSwitch:SetScript("OnClick", function(self)
             local selRoute = rm.selectedKey and ns.db.routeMappings[rm.selectedKey]

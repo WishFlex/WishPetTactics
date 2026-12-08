@@ -2,15 +2,31 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.12"
+local UPDATE_VERSION = "6.2.16"
 local entries = {
+    {
+        title = {"换宠血量与复活回队", "換寵血量與復活回隊", "Pet health swaps and revive return"},
+        detail = {"普通槽位未设血量时要求满血；经验槽默认存活即可，已设阈值按阈值判断。开启回队选项后，成功使用复活宠物才恢复当前目标的1队原始宠物。", "一般欄位未設血量時要求滿血；經驗欄位預設存活即可，已設門檻依門檻判斷。開啟回隊選項後，成功使用復活戰寵才恢復目前目標的1隊原始寵物。", "Ordinary slots default to full health, while leveling slots accept living pets unless a threshold is set. With return enabled, successfully casting Revive restores the selected target's original Team 1 pets."},
+    },
+}
+local history = {
+    {
+        title = {"加快 Rematch 队伍同步", "加快 Rematch 隊伍同步", "Faster Rematch team sync"},
+        detail = {"跳过内容未变的队伍，减少重复写入和列表刷新；目标下的队伍顺序仍会同步。", "跳過內容未變的隊伍，減少重複寫入和清單重新整理；目標下的隊伍順序仍會同步。", "Skip unchanged teams and repeated list refreshes while continuing to sync team order for each target."},
+    },
+    {
+        title = {"仅为选中的目标自动装队", "僅為選中的目標自動載入隊伍", "Auto-load only for the selected target"},
+        detail = {"选中已绑定目标才自动装队。清除目标或切到未绑定目标时，恢复手动选择的队伍，保留已启用的临时队伍。", "選中已綁定目標才自動載入隊伍。清除目標或切到未綁定目標時，恢復手動選擇的隊伍，保留已啟用的臨時隊伍。", "Teams load automatically only for a selected bound target. Clearing or changing to an unbound target restores the manually selected team or keeps the active temporary team."},
+    },
+    {
+        title = {"修复抓宠队伍被换走", "修復捕捉隊伍被換走", "Fixed unwanted capture team switches"},
+        detail = {"抓宠时，未绑定目标的队伍不会沿用上一次的训练师路线，也不会被同分组中已绑定其他目标的队伍替换。", "捕捉寵物時，未綁定目標的隊伍不會沿用上一次的訓練師路線，也不會被同分組中已綁定其他目標的隊伍替換。", "Capture teams without a bound target no longer inherit the previous trainer's route or fall back to a team bound to a different target."},
+    },
     {
         title = {"更新引导简化", "更新導覽簡化", "Simplified update guide"},
         detail = {"更新条目仅展示内容；关闭后当前版本不再自动弹出，新版本更新时再次提示。侧边栏可手动查看更新日志。", "更新項目僅展示內容；關閉後目前版本不再自動彈出，新版本更新時再次提示。側邊欄可手動查看更新日誌。", "Update entries are informational. Closing dismisses automatic prompts for this version until the next update. Reopen the changelog from the sidebar."},
     },
-}
-local history = {
-{
+    {
         title = {"修复己方战斗属性显示", "修復己方戰鬥屬性顯示", "Fixed allied pet breed labels"},
         detail = {"己方宠物的属性按图鉴数据判定，增速等战斗效果只改变实时数值，不改变 P/P 或 S/S 等属性标签。", "己方寵物的屬性依圖鑑資料判定，加速等戰鬥效果只改變即時數值，不改變 P/P 或 S/S 等屬性標籤。", "Allied pet breeds use journal stats. Battle effects such as speed buffs change live stats while the P/P or S/S breed label stays fixed."},
         action = "pets",
