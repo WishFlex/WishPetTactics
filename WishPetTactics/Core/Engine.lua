@@ -1532,16 +1532,93 @@ function ns.Leveling:GetSlotFallback(team, slot, usedPets, fallback)
     end
 end
 
-function ns.Leveling:FindRandomAvailablePet(usedPets, requireHealthy, slotTh, evaluation)
+local function CollectTargetTeamPets(team, reservedPets, reservedSpecies)
+    if not team then return reservedPets, reservedSpecies end
+    local route = ns:FindRouteContainingTeam(team.name)
+    if not route and ((tonumber(team.npcID) or 0) > 0 or (team.npcName and team.npcName ~= "")) then
+        route = ns:FindExistingRouteForNPC(team.npcID, team.npcName)
+    end
+    local function AddTeamPets(t)
+        if not t then return end
+        for s = 1, 3 do
+            if not ns:IsLevelingSlot(t, s) and not (t.randomSlots and t.randomSlots[s] ~= nil) then
+                local pid = t.pets and t.pets[s]
+                if pid and type(pid) == "string" and pid ~= "LEVELING" and not string.find(pid, "^RANDOM:") then
+                    if reservedPets then reservedPets[pid] = true end
+                    if reservedSpecies then
+                        local sp = C_PetJournal.GetPetInfoByPetID(pid)
+                        if sp and sp > 0 then reservedSpecies[sp] = true end
+                    end
+                end
+                local spID = t.speciesLoadout and tonumber(t.speciesLoadout[s]) or 0
+                if spID > 0 and reservedSpecies then
+                    reservedSpecies[spID] = true
+                end
+            end
+            local backups = t.slotBackups and t.slotBackups[s]
+            if backups then
+                for _, entry in ipairs(backups) do
+                    if entry.petID and reservedPets then reservedPets[entry.petID] = true end
+                    if entry.speciesID and entry.speciesID > 0 and reservedSpecies then
+                        reservedSpecies[entry.speciesID] = true
+                    end
+                end
+            end
+        end
+    end
+    if route and route.teams and #route.teams > 0 then
+        for _, tName in ipairs(route.teams) do
+            local member = ns.AutoRouting and ns.AutoRouting.FindTeamByName and ns.AutoRouting:FindTeamByName(tName)
+            if member then AddTeamPets(member) end
+        end
+    else
+        AddTeamPets(team)
+    end
+    return reservedPets, reservedSpecies
+end
+
+local function GetTargetReservedLookup(team, evaluation)
+    if not team then return nil, nil end
+    if evaluation then
+        evaluation._targetReservedByTeam = evaluation._targetReservedByTeam or {}
+        local cached = evaluation._targetReservedByTeam[team]
+        if cached then
+            return cached.pets, cached.species
+        end
+        local pets, species = {}, {}
+        CollectTargetTeamPets(team, pets, species)
+        evaluation._targetReservedByTeam[team] = { pets = pets, species = species }
+        return pets, species
+    end
+    local pets, species = {}, {}
+    CollectTargetTeamPets(team, pets, species)
+    return pets, species
+end
+
+local function IsPetReservedByTargetTeams(team, petID, evaluation)
+    if not team or not petID then return false end
+    local reservedPets, reservedSpecies = GetTargetReservedLookup(team, evaluation)
+    if reservedPets and reservedPets[petID] then return true end
+    if reservedSpecies then
+        local spID = C_PetJournal.GetPetInfoByPetID(petID)
+        if spID and reservedSpecies[spID] then return true end
+    end
+    return false
+end
+
+function ns.Leveling:FindRandomAvailablePet(usedPets, requireHealthy, slotTh, evaluation, team)
     local unleveledPick, unleveledCount = nil, 0
     local anyPick, anyCount = nil, 0
+    local fallbackUnleveledPick, fallbackUnleveledCount = nil, 0
+    local fallbackAnyPick, fallbackAnyCount = nil, 0
+    local reservedPets, reservedSpecies = GetTargetReservedLookup(team, evaluation)
     local statCache = evaluation and evaluation._lvStatCache
     if evaluation and not statCache then
         statCache = {}
         evaluation._lvStatCache = statCache
     end
 
-    local function ConsiderPet(petID, lv)
+    local function ConsiderPet(petID, lv, spID)
         local hp, maxHp
         if statCache then
             local cached = statCache[petID]
@@ -1563,6 +1640,22 @@ function ns.Leveling:FindRandomAvailablePet(usedPets, requireHealthy, slotTh, ev
         local ok = requireHealthy and ns:IsPetHealthyForLoadout(hp, maxHp, slotTh)
             or (not requireHealthy and hp and hp > 0)
         if not ok then return end
+        local isReserved = (reservedPets and reservedPets[petID])
+            or (reservedSpecies and spID and reservedSpecies[spID])
+        if isReserved then
+            if lv and lv < 25 then
+                fallbackUnleveledCount = fallbackUnleveledCount + 1
+                if math.random(fallbackUnleveledCount) == 1 then
+                    fallbackUnleveledPick = petID
+                end
+            else
+                fallbackAnyCount = fallbackAnyCount + 1
+                if math.random(fallbackAnyCount) == 1 then
+                    fallbackAnyPick = petID
+                end
+            end
+            return
+        end
         if lv and lv < 25 then
             unleveledCount = unleveledCount + 1
             if math.random(unleveledCount) == 1 then
@@ -1585,20 +1678,21 @@ function ns.Leveling:FindRandomAvailablePet(usedPets, requireHealthy, slotTh, ev
                 if canBattle then
                     local packed = cache.packedPet and cache.packedPet[petID]
                     local lv = packed and (packed % 64) or 25
-                    ConsiderPet(petID, lv)
+                    local spID = packed and ((packed - lv) / 64) or nil
+                    ConsiderPet(petID, lv, spID)
                 end
             end
         end
     else
         local numPets = (C_PetJournal and C_PetJournal.GetNumPets and C_PetJournal.GetNumPets()) or 0
         for i = 1, numPets do
-            local petID, _, isCollected, _, lv, _, _, _, _, _, _, _, _, _, canBattle = C_PetJournal.GetPetInfoByIndex(i)
+            local petID, spID, isCollected, _, lv, _, _, _, _, _, _, _, _, _, canBattle = C_PetJournal.GetPetInfoByIndex(i)
             if isCollected and petID and canBattle ~= false and not (usedPets and usedPets[petID]) then
-                ConsiderPet(petID, lv)
+                ConsiderPet(petID, lv, spID)
             end
         end
     end
-    return unleveledPick or anyPick
+    return unleveledPick or anyPick or fallbackUnleveledPick or fallbackAnyPick
 end
 
 function ns.Leveling:EnsurePetInQueueIfUnleveled(petID)
@@ -1645,16 +1739,16 @@ function ns.Leveling:RestoreSlotFallback(team, slot, fallback)
         end
         return petID
     end
-    -- 队列为空且无可用默认宠物时：若当前槽位已有健康宠物则保留，否则随机填入一只存活可对战宠物
-    if live and not used[live] then
+    -- 队列为空且无可用默认宠物时：若当前槽位已有健康且不属于本目标其他队伍的宠物则保留，否则随机填入一只存活可对战宠物
+    if live and not used[live] and not IsPetReservedByTargetTeams(team, live) then
         local hp, maxHp = C_PetJournal.GetPetStats(live)
         if ns:IsPetHealthyForLoadout(hp, maxHp, slotTh) then
             self:EnsurePetInQueueIfUnleveled(live)
             return live
         end
     end
-    local randomPetID = self:FindRandomAvailablePet(used, true, slotTh)
-        or self:FindRandomAvailablePet(used, false, slotTh)
+    local randomPetID = self:FindRandomAvailablePet(used, true, slotTh, nil, team)
+        or self:FindRandomAvailablePet(used, false, slotTh, nil, team)
     if randomPetID then
         self:EnsurePetInQueueIfUnleveled(randomPetID)
         if live ~= randomPetID then
@@ -1700,8 +1794,8 @@ function ns.Leveling:FillRandomUnleveledPetForSlot(customSlot, showFeedback)
     end
 
     if not assignedPetID then
-        local chosen = self:FindRandomAvailablePet(usedPets, true)
-            or self:FindRandomAvailablePet(usedPets, false)
+        local chosen = self:FindRandomAvailablePet(usedPets, true, nil, nil, team)
+            or self:FindRandomAvailablePet(usedPets, false, nil, nil, team)
         if chosen then
             local _, _, chosenLv = C_PetJournal.GetPetInfoByPetID(chosen)
             if chosenLv and chosenLv < 25 then
@@ -1749,7 +1843,7 @@ end
 function ns.Leveling:FindQueuePet(usedPets)
     for _, item in ipairs(self:GetQueue()) do
         local id = item.petID
-        if id and not item.isDead and not (usedPets and usedPets[id]) then
+        if id and not (usedPets and usedPets[id]) then
             local hp = C_PetJournal.GetPetStats(id)
             if hp and hp > 0 then return id end
         end
@@ -2088,24 +2182,39 @@ local function ResolveRandomSlots(team, levelingSlot, usedPets, requireHealthy, 
         if evaluation then evaluation.randomCandidates = candidates end
     end
 
+    local reservedPets, reservedSpecies = GetTargetReservedLookup(team, evaluation)
     for _, slot in ipairs(slots) do
         local threshold = ns:GetLoadoutThreshold(team, slot.index)
         local bestScore, best, ties = -1, nil, 0
+        local fbScore, fbBest, fbTies = -1, nil, 0
         for offset = 1, candidates.count * 5, 5 do
             local petID = candidates[offset]
             if not usedPets[petID] and (slot.family == 0 or candidates[offset + 1] == slot.family) then
                 local healthy = ns:IsPetHealthyForLoadout(candidates[offset + 3], candidates[offset + 4], threshold)
                 if healthy or not requireHealthy then
                     local score = candidates[offset + 2] * 2 + (healthy and 1 or 0)
-                    if score > bestScore then
-                        bestScore, best, ties = score, petID, 1
-                    elseif score == bestScore then
-                        ties = ties + 1
-                        if math.random(ties) == 1 then best = petID end
+                    local spID = reservedSpecies and C_PetJournal.GetPetInfoByPetID(petID) or nil
+                    local isReserved = (reservedPets and reservedPets[petID])
+                        or (reservedSpecies and spID and reservedSpecies[spID])
+                    if isReserved then
+                        if score > fbScore then
+                            fbScore, fbBest, fbTies = score, petID, 1
+                        elseif score == fbScore then
+                            fbTies = fbTies + 1
+                            if math.random(fbTies) == 1 then fbBest = petID end
+                        end
+                    else
+                        if score > bestScore then
+                            bestScore, best, ties = score, petID, 1
+                        elseif score == bestScore then
+                            ties = ties + 1
+                            if math.random(ties) == 1 then best = petID end
+                        end
                     end
                 end
             end
         end
+        best = best or fbBest
         if best then
             selected[slot.index] = best
             usedPets[best] = true
@@ -2153,6 +2262,7 @@ function ns.AutoRouting:CanTeamFight(team, requireHealthy, evaluation)
     wipe(scratchUsedPets)
     local lvSlot = team.levelingSlot or ns.db.settings.levelingSlot or 2
     local levelingActive = team.hasLevelingSlot and ns.Leveling:GetManualQueueCount() > 0
+    local levelingPlan = {}
 
     for _, slot in ipairs(ns:GetSlotEvaluationOrder(team)) do
         local slotTh = ns:GetLoadoutThreshold(team, slot)
@@ -2162,21 +2272,33 @@ function ns.AutoRouting:CanTeamFight(team, requireHealthy, evaluation)
                 local id = ns.Leveling:FindQueuePet(scratchUsedPets)
                 if not id then return false, ns:T("经验槽：没有足够的不同存活练级宠物") end
                 scratchUsedPets[id] = true
+                levelingPlan[slot] = {petID=id}
             else
-                local petID = ns.Leveling:GetSlotFallback(team, slot, scratchUsedPets)
+                local petID, abilities = ns.Leveling:GetSlotFallback(team, slot, scratchUsedPets)
                 if petID then
                     local hp, maxHp = C_PetJournal.GetPetStats(petID)
                     local healthy = requireHealthy and ns:IsPetHealthyForLoadout(hp, maxHp, slotTh)
                         or (not requireHealthy and hp and hp > 0)
-                    if not healthy then petID = nil end
+                    if not healthy then petID, abilities = nil, nil end
                 end
                 if not petID then
-                    petID = ns.Leveling:FindRandomAvailablePet(scratchUsedPets, requireHealthy, slotTh, evaluation)
+                    local live = C_PetJournal.GetPetLoadOutInfo(slot)
+                    local activeTeam = ns.db and ns.db.teams and ns.db.teams[ns.db.selectedTeamIdx]
+                    local liveFromLevelingSlot = (activeTeam == team) or (activeTeam and ns:IsLevelingSlot(activeTeam, slot))
+                    if live and liveFromLevelingSlot and not scratchUsedPets[live]
+                        and not IsPetReservedByTargetTeams(team, live, evaluation) then
+                        local hp, maxHp = C_PetJournal.GetPetStats(live)
+                        if ns:IsPetHealthyForLoadout(hp, maxHp, slotTh) then petID = live end
+                    end
+                end
+                if not petID then
+                    petID = ns.Leveling:FindRandomAvailablePet(scratchUsedPets, requireHealthy, slotTh, evaluation, team)
                 end
                 if not petID then
                     return false, ns:ForumText("经验槽：没有可用的存活宠物", "經驗槽：沒有可用的存活寵物", "Leveling slot: no available living pet")
                 end
                 scratchUsedPets[petID] = true
+                levelingPlan[slot] = {petID=petID, abilities=abilities}
             end
         elseif not (team.randomSlots and team.randomSlots[slot] ~= nil) then
             local savedPetID = team.pets and team.pets[slot]
@@ -2231,6 +2353,10 @@ function ns.AutoRouting:CanTeamFight(team, requireHealthy, evaluation)
                 return false, ns:ForumText("随机槽：没有符合类型和血量要求的宠物", "隨機欄位：沒有符合類型與血量要求的寵物", "Random slot: no eligible pet of the required type and health")
             end
         end
+    end
+    if evaluation then
+        evaluation.levelingPlans = evaluation.levelingPlans or {}
+        evaluation.levelingPlans[team] = levelingPlan
     end
     return true
 end
@@ -2376,10 +2502,15 @@ function ns.AutoRouting:ApplyTeamData(team, requireHealthyRandom, evaluation, de
         end
     end
     randomPetsByTeam[team] = randomPets
+    local levelingPlan = evaluation.levelingPlans and evaluation.levelingPlans[team]
+    local queueActive = ns.Leveling:GetManualQueueCount() > 0
     for slot = 1, 3 do
         if ns:IsLevelingSlot(team, slot) then
             local id, abilities
-            if ns.Leveling:GetManualQueueCount() > 0 then
+            local planned = levelingPlan and levelingPlan[slot]
+            if planned and not applyUsedPetsScratch[planned.petID] then
+                id, abilities = planned.petID, planned.abilities
+            elseif queueActive then
                 id = ns.Leveling:FindQueuePet(applyUsedPetsScratch)
             else
                 local slotTh = ns:GetLoadoutThreshold(team, slot)
@@ -2393,15 +2524,31 @@ function ns.AutoRouting:ApplyTeamData(team, requireHealthyRandom, evaluation, de
                     end
                 end
                 if not id then
-                    id = ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, true, slotTh, evaluation)
-                        or ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, false, slotTh, evaluation)
-                    if id then
-                        ns.Leveling:EnsurePetInQueueIfUnleveled(id)
-                    end
+                    id = ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, true, slotTh, evaluation, team)
+                        or ns.Leveling:FindRandomAvailablePet(applyUsedPetsScratch, false, slotTh, evaluation, team)
                 end
             end
             plannedPets[slot], plannedAbilities[slot] = id, abilities
             if id then applyUsedPetsScratch[id] = true end
+        end
+    end
+    local canSeedQueue = not queueActive
+    for slot = 1, 3 do
+        if ns:IsLevelingSlot(team, slot) then
+            local id = plannedPets[slot]
+            local level
+            if id then
+                local _, _, petLevel = C_PetJournal.GetPetInfoByPetID(id)
+                level = petLevel
+            end
+            if not level or level >= 25 then canSeedQueue = false end
+        end
+    end
+    if canSeedQueue then
+        for slot = 1, 3 do
+            if ns:IsLevelingSlot(team, slot) and plannedPets[slot] then
+                ns.Leveling:EnsurePetInQueueIfUnleveled(plannedPets[slot])
+            end
         end
     end
     local missingRandomSlots = {}
@@ -2716,6 +2863,8 @@ function ns.AutoRouting:IsCurrentLoadoutHealthyAndReady(team)
                     if ns:IsPetHealthyForLoadout(fHp, fMaxHp, slotTh) and fallbackID ~= petID then
                         return false
                     end
+                elseif IsPetReservedByTargetTeams(team, petID) then
+                    return false
                 end
             end
         elseif team.randomSlots and team.randomSlots[slot] ~= nil then
@@ -2960,9 +3109,23 @@ function ns:UpdateDungeonStageBanner(stageMatches)
 end
 
 local autoLoadedTargetTeam, teamBeforeTarget
+local function IsTeamInRoute(team, route)
+    if not team or not route or not route.teams then return false end
+    for _, name in ipairs(route.teams) do
+        if name == team.name then return true end
+    end
+    return false
+end
+
 local function LoadTargetTeam(routing, route, resetPriority)
     local current = ns.db.teams[ns.db.selectedTeamIdx]
-    if current ~= autoLoadedTargetTeam then teamBeforeTarget = current end
+    if current ~= autoLoadedTargetTeam then
+        if IsTeamInRoute(current, route) then
+            teamBeforeTarget = nil
+        else
+            teamBeforeTarget = current
+        end
+    end
     if not routing:LoadTeamWithFallbackChain(route.teams[1], route, nil, resetPriority) then return false end
     autoLoadedTargetTeam = ns.db.teams[ns.db.selectedTeamIdx]
     return true
@@ -2973,6 +3136,16 @@ function ns.AutoRouting:EnsurePreparedRouteAndTeam(targetChanged)
         or (C_PetBattles and C_PetBattles.IsInBattle()) then return end
     if IsInRestrictedCombatInstance() then return end
     if (ns.staging and ns.staging.isDirty) or (ns.MainFrame and ns.MainFrame.compactDraft) then return end
+    if not targetChanged and ns._equippingUntil and GetTime() < ns._equippingUntil then
+        if not self.prepareAfterEquipPending then
+            self.prepareAfterEquipPending = true
+            C_Timer.After(ns._equippingUntil - GetTime() + 0.05, function()
+                self.prepareAfterEquipPending = nil
+                self:EnsurePreparedRouteAndTeam()
+            end)
+        end
+        return
+    end
 
     self:SyncTargetGroups()
     local currentTeam = ns.db.teams[ns.db.selectedTeamIdx]
@@ -3119,14 +3292,9 @@ function ns.AutoRouting:LoadTeamWithFallbackChain(startTeamName, routeObj, defer
         end
     end
 
-    local firstValidTeam, firstValidIdx = nil, nil
-
     for i = 1, #fallbackCandScratch do
         local team, tIdx = self:FindTeamByName(fallbackCandScratch[i])
         if team then
-            if not firstValidTeam then
-                firstValidTeam, firstValidIdx = team, tIdx
-            end
             if self:CanTeamFight(team, true, evaluation) then
                 if curTeam == team and self:IsCurrentLoadoutHealthyAndReady(team) then
                     return true
@@ -3145,10 +3313,6 @@ function ns.AutoRouting:LoadTeamWithFallbackChain(startTeamName, routeObj, defer
         end
     end
 
-    if firstValidTeam then
-        ApplyTeamAndNotify(firstValidTeam, firstValidIdx, nil)
-        return true
-    end
     return false
 end
 
@@ -5575,7 +5739,7 @@ engineFrame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
 
         if ns.db.settings.autoLoadTarget and not ns.temporaryTeamActive then
             local targetID, targetName = ns.AutoRouting:GetUnitNPCID("target")
-            if ns:FindExistingRouteForNPC(targetID, targetName) == route then
+            if matchedTalkTarget or ns:FindExistingRouteForNPC(targetID, targetName) == route then
                 LoadTargetTeam(ns.AutoRouting, route)
             end
         end

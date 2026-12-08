@@ -1,5 +1,15 @@
 # 更新说明 / Changelog
 
+## 6.2.19
+
+### 中文
+- 修复同目标从 1 队顺延切换到 2 队后，多切换几次未绑定目标再点击对话目标导致误恢复 1 队、经验槽位置变成与 1 队一致的问题：`LoadTargetTeam` 不再把同路线队伍记作 `teamBeforeTarget`，并在 `GOSSIP_SHOW` 直接命中对话目标时确保加载该目标的可用队伍。
+- 修复 2 队经验槽/随机槽补位时误用 1 队宠物的问题：新增 `CollectTargetTeamPets` 与 `IsPetReservedByTargetTeams`，在 `CanTeamFight`、`ApplyTeamData`、`RestoreSlotFallback`、`FillRandomUnleveledPetForSlot`、`ResolveRandomSlots` 及 `IsCurrentLoadoutHealthyAndReady` 中统一排除该目标所有候选队伍（含备用宠）的宠物与物种，且跨队评估时不再沿用上一队非经验槽里的宠物。
+
+### English
+- Fixed fallback Team 2 reverting to Team 1 (and showing Team 1's leveling slot layout) after switching targets and talking to the bound NPC: `LoadTargetTeam` no longer records a team from the same route as `teamBeforeTarget`, and `GOSSIP_SHOW` now loads the ready route team whenever `matchedTalkTarget` matches the dialog NPC.
+- Fixed leveling and random slot fillers borrowing pets from Team 1 or other teams of the same target: added `CollectTargetTeamPets` and `IsPetReservedByTargetTeams` across `CanTeamFight`, `ApplyTeamData`, `RestoreSlotFallback`, `FillRandomUnleveledPetForSlot`, `ResolveRandomSlots`, and `IsCurrentLoadoutHealthyAndReady`, and prevented `CanTeamFight` from reusing a live pet from another team's non-leveling slot.
+
 ## 6.2.16
 
 ### 中文

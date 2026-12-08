@@ -2,14 +2,26 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.16"
+local UPDATE_VERSION = "6.2.19"
 local entries = {
+    {
+        title = {"修复切目标经验槽错位与误填同目标宠物", "修復切目標經驗欄位錯位與誤填同目標寵物", "Fixed target-switch leveling slot drift & route pet reuse"},
+        detail = {"修复从同目标 1 队顺延至 2 队后，切换未绑定目标误恢复 1 队导致经验槽位置错乱的问题；经验槽与随机槽补位时排除该目标所有候选队伍的宠物，不再借用 1 队宠物。", "修復從同目標 1 隊順延至 2 隊後，切換未綁定目標誤恢復 1 隊導致經驗欄位位置錯亂的問題；經驗欄位與隨機欄位補位時排除該目標所有候選隊伍的寵物，不再借用 1 隊寵物。", "Fixed switching to unbound targets reverting a fallback Team 2 back to Team 1 (causing leveling slot mismatch); leveling and random slot fillers now exclude pets belonging to all teams bound to the same target."},
+    },
+    {
+        title = {"修复经验槽与多队伍装载", "修復經驗欄位與多隊伍載入", "Fixed leveling slots and multi-team loading"},
+        detail = {"空队列的经验槽复用同一套选宠结果，避免判断与装队不一致；复活后按实时血量选宠，装队期间抑制重复自动加载。", "空佇列的經驗欄位沿用同一套選寵結果，避免判斷與載入不一致；復活後依即時血量選寵，載入期間抑制重複自動載入。", "Empty-queue leveling slots reuse their evaluated pet choices. Revived pets use live health, and automatic reloads wait while pets are being equipped."},
+    },
+}
+local history = {
+    {
+        title = {"修复队伍耗尽后反复装队", "修復隊伍耗盡後反覆載入", "Fixed repeated loading of unavailable teams"},
+        detail = {"经验宠全部死亡或所有候选队伍不可用时，停止强制装入第一个队伍并误报加载成功；仍按顺序选择后续可用队伍。", "經驗寵全部死亡或所有候選隊伍無法使用時，停止強制載入第一個隊伍並誤報載入成功；仍依序選擇後續可用隊伍。", "When all leveling pets are dead or no candidate team is usable, loading returns failure instead of forcing the first team. Later usable teams are still selected in order."},
+    },
     {
         title = {"换宠血量与复活回队", "換寵血量與復活回隊", "Pet health swaps and revive return"},
         detail = {"普通槽位未设血量时要求满血；经验槽默认存活即可，已设阈值按阈值判断。开启回队选项后，成功使用复活宠物才恢复当前目标的1队原始宠物。", "一般欄位未設血量時要求滿血；經驗欄位預設存活即可，已設門檻依門檻判斷。開啟回隊選項後，成功使用復活戰寵才恢復目前目標的1隊原始寵物。", "Ordinary slots default to full health, while leveling slots accept living pets unless a threshold is set. With return enabled, successfully casting Revive restores the selected target's original Team 1 pets."},
     },
-}
-local history = {
     {
         title = {"加快 Rematch 队伍同步", "加快 Rematch 隊伍同步", "Faster Rematch team sync"},
         detail = {"跳过内容未变的队伍，减少重复写入和列表刷新；目标下的队伍顺序仍会同步。", "跳過內容未變的隊伍，減少重複寫入和清單重新整理；目標下的隊伍順序仍會同步。", "Skip unchanged teams and repeated list refreshes while continuing to sync team order for each target."},
