@@ -104,31 +104,12 @@ function ns:ShowMissingPetsModal(missingReport, uniqueMissingCount)
     if not missingReport then return end
 
     if not ns.MissingPetsModal then
-        local m = CreateFrame("Frame", "WishPetTacticsMissingPetsModal", ns.MainFrame or UIParent, "BackdropTemplate")
-        m:SetSize(520, 390)
-        m:SetPoint("CENTER")
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(140)
-        m:SetMovable(true)
-        m:SetClampedToScreen(true)
-        m:EnableMouse(true)
-        m:RegisterForDrag("LeftButton")
-        m:SetScript("OnDragStart", m.StartMoving)
-        m:SetScript("OnDragStop", m.StopMovingOrSizing)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.borderAmber, true)
-        ns:MakeModal(m)
+        local m = Theme:CreateModalFrame("WishPetTacticsMissingPetsModal", ns.MainFrame or UIParent, 520, 390, {
+            frameLevel = 140, borderColor = Theme.Colors.borderAmber, followAlpha = true,
+            titleFont = "GameFontNormalLarge", titleOffset = { 18, -16 }, closeOffset = { -16, -16 },
+            onClose = function() ns:HidePetDetailTooltip(true); ns.MissingPetsModal:Hide() end,
+        })
         m.offset = 0
-
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-        title:SetPoint("TOPLEFT", 18, -16)
-        Theme:HookLocalizedFontString(title)
-        m.title = title
-
-        local closeBtn = Theme:CreateCloseIconButton(m, function()
-            ns:HidePetDetailTooltip(true)
-            m:Hide()
-        end)
-        closeBtn:SetPoint("TOPRIGHT", -16, -16)
 
         local subTxt = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         subTxt:SetPoint("TOPLEFT", 18, -42)
@@ -142,24 +123,21 @@ function ns:ShowMissingPetsModal(missingReport, uniqueMissingCount)
         listBox:EnableMouseWheel(true)
         Theme:ApplyBackdrop(listBox, Theme.Colors.bgInput, Theme.Colors.border, false)
 
-        local scrollTrack = CreateFrame("Button", nil, listBox, "BackdropTemplate")
-        scrollTrack:SetWidth(8)
-        scrollTrack:SetPoint("TOPRIGHT", listBox, "TOPRIGHT", -4, -6)
-        scrollTrack:SetPoint("BOTTOMRIGHT", listBox, "BOTTOMRIGHT", -4, 6)
-        scrollTrack:SetFrameLevel(listBox:GetFrameLevel() + 5)
-        Theme:ApplyBackdrop(scrollTrack, Theme.Colors.bgPanel, Theme.Colors.border, false)
-        scrollTrack:EnableMouse(true)
-
-        local scrollThumb = CreateFrame("Button", nil, scrollTrack, "BackdropTemplate")
-        scrollThumb:SetWidth(6)
-        scrollThumb:SetHeight(40)
-        scrollThumb:SetPoint("TOP", scrollTrack, "TOP", 0, -1)
-        scrollThumb:SetFrameLevel(scrollTrack:GetFrameLevel() + 2)
-        Theme:ApplyBackdrop(scrollThumb, Theme.Colors.btnWarning, Theme.Colors.borderAmber, false)
-        scrollThumb:EnableMouse(true)
-        scrollThumb:RegisterForDrag("LeftButton")
-
         local MAX_ROWS = 7
+        local scrollTrack = Theme:CreateCustomScrollBar(listBox, {
+            levelOffset = 5, fallbackTrackH = 266,
+            thumbBg = Theme.Colors.btnWarning, thumbBorder = Theme.Colors.borderAmber,
+            onRatioChange = function(ratio)
+                local flatEntries = m.flatEntries
+                local maxOff = math.max(0, (flatEntries and #flatEntries or 0) - MAX_ROWS)
+                if maxOff <= 0 then return end
+                local newOff = math.floor(ratio * maxOff + 0.5)
+                if newOff ~= m.offset then
+                    m.offset = newOff
+                    m:Refresh()
+                end
+            end,
+        })
 
         listBox:SetScript("OnMouseWheel", function(_, delta)
             local flatEntries = m.flatEntries
@@ -243,87 +221,8 @@ function ns:ShowMissingPetsModal(missingReport, uniqueMissingCount)
 
         local function SyncMissingScrollThumb(totalItems)
             local maxOff = math.max(0, totalItems - MAX_ROWS)
-            local trackH = scrollTrack:GetHeight()
-            if not trackH or trackH <= 0 then trackH = 266 end
-            local thumbH, yOff, alpha
-            if maxOff <= 0 then
-                thumbH = math.max(24, trackH - 2)
-                yOff = -1
-                alpha = 0.30
-            else
-                thumbH = math.max(24, math.floor((MAX_ROWS / totalItems) * (trackH - 2)))
-                local availMove = math.max(1, (trackH - 2) - thumbH)
-                local ratio = math.max(0, math.min(1, m.offset / maxOff))
-                yOff = -1 - math.floor(ratio * availMove)
-                alpha = 1.0
-            end
-            if scrollThumb._lastH ~= thumbH then
-                scrollThumb._lastH = thumbH
-                scrollThumb:SetHeight(thumbH)
-            end
-            if scrollThumb._lastY ~= yOff then
-                scrollThumb._lastY = yOff
-                scrollThumb:ClearAllPoints()
-                scrollThumb:SetPoint("TOP", scrollTrack, "TOP", 0, yOff)
-            end
-            if scrollThumb._lastA ~= alpha then
-                scrollThumb._lastA = alpha
-                scrollThumb:SetAlpha(alpha)
-            end
+            scrollTrack:SyncThumb(maxOff > 0 and (m.offset / maxOff) or 0, totalItems > 0 and (MAX_ROWS / totalItems) or 1, maxOff > 0)
         end
-
-        local function UpdateMissingScrollFromCursor()
-            if not IsMouseButtonDown("LeftButton") then
-                scrollThumb:SetScript("OnUpdate", nil)
-                return
-            end
-            local flatEntries = m.flatEntries
-            local maxOff = math.max(0, (flatEntries and #flatEntries or 0) - MAX_ROWS)
-            if maxOff <= 0 then return end
-
-            local trackTop = scrollTrack:GetTop()
-            local trackH = scrollTrack:GetHeight()
-            local thumbH = scrollThumb:GetHeight()
-            local _, rawY = GetCursorPosition()
-            local cy = rawY / scrollTrack:GetEffectiveScale()
-
-            if trackTop and trackH and thumbH and (trackH - 2 - thumbH) > 0 then
-                local grab = scrollThumb.grabOffset or (thumbH / 2)
-                local availMove = (trackH - 2) - thumbH
-                local ratio = (((trackTop - 1) - cy) - grab) / availMove
-                ratio = math.max(0, math.min(1, ratio))
-                local newOff = math.floor(ratio * maxOff + 0.5)
-                if newOff ~= m.offset then
-                    m.offset = newOff
-                    m:Refresh()
-                end
-            end
-        end
-
-        scrollThumb:SetScript("OnMouseDown", function(self, button)
-            if button == "LeftButton" then
-                local _, rawY = GetCursorPosition()
-                local cy = rawY / self:GetEffectiveScale()
-                local top = self:GetTop() or cy
-                self.grabOffset = math.max(2, math.min(self:GetHeight() - 2, top - cy))
-                self:SetScript("OnUpdate", UpdateMissingScrollFromCursor)
-            end
-        end)
-        scrollThumb:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
-        scrollThumb:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", UpdateMissingScrollFromCursor) end)
-        scrollThumb:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-        scrollThumb:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
-
-        scrollTrack:SetScript("OnMouseDown", function(_, button)
-            if button == "LeftButton" then
-                scrollThumb.grabOffset = scrollThumb:GetHeight() / 2
-                UpdateMissingScrollFromCursor()
-                scrollThumb:SetScript("OnUpdate", UpdateMissingScrollFromCursor)
-            end
-        end)
-        scrollTrack:SetScript("OnMouseUp", function()
-            scrollThumb:SetScript("OnUpdate", nil)
-        end)
 
         function m:Refresh()
             local flatEntries = self.flatEntries or {}
@@ -407,19 +306,10 @@ end
 function ns:ShowImportedTargetConfirmation(teams, npcID, npcName)
     if not teams or #teams == 0 or (not npcID and not npcName) then return end
     if not ns.ImportTargetConfirmModal then
-        local m = CreateFrame("Frame", "WishPetTacticsImportTargetConfirmModal", UIParent, "BackdropTemplate")
-        m:Hide()
-        m:SetSize(440, 184)
-        m:SetPoint("CENTER")
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.border, true)
-        ns:MakeModal(m)
-        Theme:EnableDialogDrag(m)
-        tinsert(UISpecialFrames, m:GetName())
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 16, -14)
-        Theme:HookLocalizedFontString(title)
-        title:SetText(ns.locale == "zhTW" and "匯入完成：關聯目前目標" or ns.locale == "zhCN" and "导入完成：关联当前目标" or "Import complete: assign target")
+        local m = Theme:CreateModalFrame("WishPetTacticsImportTargetConfirmModal", UIParent, 440, 184, {
+            hidden = true, followAlpha = true, useDialogDrag = true, addToSpecialFrames = true, closeBtn = false,
+            titleText = ns.locale == "zhTW" and "匯入完成：關聯目前目標" or ns.locale == "zhCN" and "导入完成：关联当前目标" or "Import complete: assign target",
+        })
         m.message = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         m.message:SetPoint("TOPLEFT", 16, -44)
         m.message:SetWidth(408)
@@ -472,19 +362,17 @@ local function BuildScrollableTextEditor(parentFrame, scrollFrameName, topOffset
     scrollFrame:EnableMouseWheel(true)
     parentFrame.scrollFrame = scrollFrame
 
-    local scrollTrack = CreateFrame("Frame", nil, editHolder, "BackdropTemplate")
-    scrollTrack:SetWidth(8)
-    scrollTrack:SetPoint("TOPRIGHT", editHolder, "TOPRIGHT", -4, -6)
-    scrollTrack:SetPoint("BOTTOMRIGHT", editHolder, "BOTTOMRIGHT", -4, 6)
-    Theme:ApplyBackdrop(scrollTrack, Theme.Colors.bgPanel, Theme.Colors.border, false)
-    scrollTrack:EnableMouse(true)
-
-    local scrollThumb = CreateFrame("Button", nil, scrollTrack, "BackdropTemplate")
-    scrollThumb:SetWidth(6)
-    scrollThumb:SetHeight(40)
-    scrollThumb:SetPoint("TOP", scrollTrack, "TOP", 0, -1)
-    Theme:ApplyBackdrop(scrollThumb, Theme.Colors.btnPrimary, Theme.Colors.borderBlue, false)
-    scrollThumb:RegisterForDrag("LeftButton")
+    local SyncScrollThumb
+    local scrollTrack = Theme:CreateCustomScrollBar(editHolder, {
+        trackType = "Frame", fallbackTrackH = 260,
+        onRatioChange = function(ratio)
+            scrollFrame:UpdateScrollChildRect()
+            local maxScroll = math.max(0, scrollFrame:GetVerticalScrollRange())
+            if maxScroll <= 0 then return end
+            scrollFrame:SetVerticalScroll(ratio * maxScroll)
+            SyncScrollThumb()
+        end,
+    })
 
     local editBox = CreateFrame("EditBox", nil, scrollFrame)
     editBox:SetMultiLine(true)
@@ -496,39 +384,14 @@ local function BuildScrollableTextEditor(parentFrame, scrollFrameName, topOffset
     parentFrame.editBox = editBox
 
     local syncingThumb = false
-    local function SyncScrollThumb()
+    SyncScrollThumb = function()
         syncingThumb = true
         scrollFrame:UpdateScrollChildRect()
         local maxScroll = math.max(0, scrollFrame:GetVerticalScrollRange())
         local curScroll = math.max(0, math.min(maxScroll, scrollFrame:GetVerticalScroll()))
-        local trackH = scrollTrack:GetHeight()
-        if not trackH or trackH <= 0 then trackH = 260 end
-        local thumbH, yOff, alpha
-        if maxScroll <= 2 then
-            thumbH = math.max(24, trackH - 2)
-            yOff = -1
-            alpha = 0.30
-        else
-            local viewH = scrollFrame:GetHeight() or 260
-            local contentH = viewH + maxScroll
-            thumbH = math.max(24, math.floor((viewH / contentH) * (trackH - 2)))
-            local availMove = (trackH - 2) - thumbH
-            yOff = -1 - math.floor((curScroll / maxScroll) * availMove)
-            alpha = 1.0
-        end
-        if scrollThumb._lastH ~= thumbH then
-            scrollThumb._lastH = thumbH
-            scrollThumb:SetHeight(thumbH)
-        end
-        if scrollThumb._lastY ~= yOff then
-            scrollThumb._lastY = yOff
-            scrollThumb:ClearAllPoints()
-            scrollThumb:SetPoint("TOP", scrollTrack, "TOP", 0, yOff)
-        end
-        if scrollThumb._lastA ~= alpha then
-            scrollThumb._lastA = alpha
-            scrollThumb:SetAlpha(alpha)
-        end
+        local viewH = scrollFrame:GetHeight() or 260
+        local active = maxScroll > 2
+        scrollTrack:SyncThumb(active and (curScroll / maxScroll) or 0, viewH / (viewH + maxScroll), active)
         syncingThumb = false
     end
     parentFrame.SyncImportScrollThumb = SyncScrollThumb
@@ -564,42 +427,6 @@ local function BuildScrollableTextEditor(parentFrame, scrollFrameName, topOffset
     end
 
     scrollFrame:SetScript("OnScrollRangeChanged", QueueThumbSync)
-
-    local function UpdateScrollFromCursor()
-        if not IsMouseButtonDown("LeftButton") then
-            scrollThumb:SetScript("OnUpdate", nil)
-            return
-        end
-        scrollFrame:UpdateScrollChildRect()
-        local maxScroll = math.max(0, scrollFrame:GetVerticalScrollRange())
-        if maxScroll <= 0 then return end
-        local trackTop = scrollTrack:GetTop()
-        local trackHeight = scrollTrack:GetHeight()
-        local thumbHeight = scrollThumb:GetHeight()
-        local _, rawY = GetCursorPosition()
-        local cy = rawY / scrollTrack:GetEffectiveScale()
-        if trackTop and trackHeight and (trackHeight - thumbHeight) > 0 then
-            local grab = scrollThumb.grabOffset or (thumbHeight / 2)
-            local ratio = ((trackTop - cy) - grab) / (trackHeight - thumbHeight)
-            ratio = math.max(0, math.min(1, ratio))
-            scrollFrame:SetVerticalScroll(ratio * maxScroll)
-            SyncScrollThumb()
-        end
-    end
-
-    scrollThumb:SetScript("OnMouseDown", function(self, button)
-        if button == "LeftButton" then
-            local _, rawY = GetCursorPosition()
-            local cy = rawY / self:GetEffectiveScale()
-            local top = self:GetTop() or cy
-            self.grabOffset = math.max(2, math.min(self:GetHeight() - 2, top - cy))
-            self:SetScript("OnUpdate", UpdateScrollFromCursor)
-        end
-    end)
-    scrollThumb:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
-    scrollThumb:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", UpdateScrollFromCursor) end)
-    scrollThumb:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-    scrollThumb:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
 
     editBox:SetScript("OnTextChanged", QueueThumbSync)
     editBox:SetScript("OnCursorChanged", function(_, _, y, _, h)
@@ -649,35 +476,14 @@ function ns:ShowImportModal(defaultMode, targetContext, isExport)
     if ns.ExportModal then ns.ExportModal:Hide() end
 
     if not ns.ImportModal then
-        local m = CreateFrame("Frame", "WishPetTacticsImportModal", UIParent, "BackdropTemplate")
-        m:SetSize(580, 440)
-        m:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(130)
-        m:SetMovable(true)
-        m:SetClampedToScreen(true)
-        m:RegisterForDrag("LeftButton")
-        m:SetScript("OnDragStart", m.StartMoving)
-        m:SetScript("OnDragStop", m.StopMovingOrSizing)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.border)
-        ns:MakeModal(m)
-        if UISpecialFrames then tinsert(UISpecialFrames, m:GetName()) end
-
+        local m = Theme:CreateModalFrame("WishPetTacticsImportModal", UIParent, 580, 440, {
+            frameLevel = 130, addToSpecialFrames = true, titleText = MODAL_LOCALE_TEXT.importTitle,
+        })
         m:HookScript("OnHide", function(self)
             self.targetContext = nil
             self.importCompletionToken = nil
             if self.ResetPreview then self:ResetPreview() end
         end)
-
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 16, -14)
-        Theme:HookLocalizedFontString(title)
-        title:SetText(MODAL_LOCALE_TEXT.importTitle)
-        m.title = title
-
-        local closeBtn = Theme:CreateCloseIconButton(m, function() m:Hide() end)
-        closeBtn:SetPoint("TOPRIGHT", -14, -14)
-        m.closeBtn = closeBtn
 
         local tabTeam = Theme:CreateActionButton(m, 195, 26, MODAL_LOCALE_TEXT.tabTeam, "new-team")
         tabTeam:SetPoint("TOPLEFT", 16, -42)
@@ -893,29 +699,10 @@ function ns:ShowExportChoiceModal(context)
     if ns.ExportModal then ns.ExportModal:Hide() end
 
     if not ns.ExportChoiceModal then
-        local m = CreateFrame("Frame", "WishPetTacticsExportChoiceModal", UIParent, "BackdropTemplate")
-        m:SetSize(368, 152)
-        m:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(160)
-        m:SetMovable(true)
-        m:SetClampedToScreen(true)
-        m:RegisterForDrag("LeftButton")
-        m:SetScript("OnDragStart", m.StartMoving)
-        m:SetScript("OnDragStop", m.StopMovingOrSizing)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.borderBlue, true)
-        ns:MakeModal(m)
-        if UISpecialFrames then tinsert(UISpecialFrames, m:GetName()) end
-
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 18, -14)
-        Theme:HookLocalizedFontString(title)
-        title:SetText(MODAL_LOCALE_TEXT.exportChoiceTitle)
-        m.title = title
-
-        local closeBtn = Theme:CreateCloseIconButton(m, function() m:Hide() end)
-        closeBtn:SetPoint("TOPRIGHT", -14, -14)
-        m.closeBtn = closeBtn
+        local m = Theme:CreateModalFrame("WishPetTacticsExportChoiceModal", UIParent, 368, 152, {
+            frameLevel = 160, borderColor = Theme.Colors.borderBlue, followAlpha = true,
+            addToSpecialFrames = true, titleOffset = { 18, -14 }, titleText = MODAL_LOCALE_TEXT.exportChoiceTitle,
+        })
 
         local subTxt = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         subTxt:SetPoint("TOPLEFT", 18, -42)
@@ -969,28 +756,9 @@ function ns:ShowExportModal(mode, context, initialText, initialStatus)
     if ns.ExportChoiceModal then ns.ExportChoiceModal:Hide() end
 
     if not ns.ExportModal then
-        local m = CreateFrame("Frame", "WishPetTacticsExportModal", UIParent, "BackdropTemplate")
-        m:SetSize(580, 440)
-        m:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(145)
-        m:SetMovable(true)
-        m:SetClampedToScreen(true)
-        m:RegisterForDrag("LeftButton")
-        m:SetScript("OnDragStart", m.StartMoving)
-        m:SetScript("OnDragStop", m.StopMovingOrSizing)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.border)
-        ns:MakeModal(m)
-        if UISpecialFrames then tinsert(UISpecialFrames, m:GetName()) end
-
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 16, -14)
-        Theme:HookLocalizedFontString(title)
-        m.title = title
-
-        local closeBtn = Theme:CreateCloseIconButton(m, function() m:Hide() end)
-        closeBtn:SetPoint("TOPRIGHT", -14, -14)
-        m.closeBtn = closeBtn
+        local m = Theme:CreateModalFrame("WishPetTacticsExportModal", UIParent, 580, 440, {
+            frameLevel = 145, addToSpecialFrames = true, titleFont = "GameFontNormal",
+        })
 
         local subTitle = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         subTitle:SetPoint("TOPLEFT", 16, -44)
@@ -1186,23 +954,9 @@ function ns:ShowTeamEditModal(teamIndex)
     if not team then return end
 
     if not ns.TeamEditModal then
-        local m = CreateFrame("Frame", "WishPetTacticsTeamEditModal", ns.MainFrame or UIParent, "BackdropTemplate")
-        m:SetSize(440, 146)
-        m:SetPoint("CENTER")
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(150)
-        m:SetMovable(true)
-        m:SetClampedToScreen(true)
-        m:RegisterForDrag("LeftButton")
-        m:SetScript("OnDragStart", m.StartMoving)
-        m:SetScript("OnDragStop", m.StopMovingOrSizing)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.border)
-        ns:MakeModal(m)
-
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 16, -14)
-        Theme:HookLocalizedFontString(title)
-        title:SetText(MODAL_LOCALE_TEXT.editTeamTitle)
+        local m = Theme:CreateModalFrame("WishPetTacticsTeamEditModal", ns.MainFrame or UIParent, 440, 146, {
+            frameLevel = 150, closeBtn = false, titleText = MODAL_LOCALE_TEXT.editTeamTitle,
+        })
 
         local nameLbl = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         nameLbl:SetPoint("TOPLEFT", 16, -42)
@@ -1282,23 +1036,9 @@ function ns:ShowPetRenameModal(petID, currentName)
     self:HideAllPopups()
     if not petID then return end
     if not ns.PetRenameModal then
-        local m = CreateFrame("Frame", "WishPetTacticsPetRenameModal", ns.MainFrame or UIParent, "BackdropTemplate")
-        m:SetSize(360, 150)
-        m:SetPoint("CENTER", ns.MainFrame or UIParent, "CENTER", 0, 0)
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(140)
-        m:SetMovable(true)
-        m:SetClampedToScreen(true)
-        m:RegisterForDrag("LeftButton")
-        m:SetScript("OnDragStart", m.StartMoving)
-        m:SetScript("OnDragStop", m.StopMovingOrSizing)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.border)
-        ns:MakeModal(m)
-
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 16, -14)
-        Theme:HookLocalizedFontString(title)
-        title:SetText(MODAL_LOCALE_TEXT.renamePetTitle)
+        local m = Theme:CreateModalFrame("WishPetTacticsPetRenameModal", ns.MainFrame or UIParent, 360, 150, {
+            frameLevel = 140, closeBtn = false, titleText = MODAL_LOCALE_TEXT.renamePetTitle,
+        })
 
         local box = Theme:CreateFlatEditBox(m, 328, 28, MODAL_LOCALE_TEXT.renamePetPh)
         box:SetPoint("TOPLEFT", 16, -48)
@@ -1347,23 +1087,9 @@ function ns:ShowPetNoteModal(speciesID, petName)
     self:HideAllPopups()
     if not speciesID then return end
     if not ns.PetNoteModal then
-        local m = CreateFrame("Frame", "WishPetTacticsPetNoteModal", ns.MainFrame or UIParent, "BackdropTemplate")
-        m:SetSize(380, 180)
-        m:SetPoint("CENTER", ns.MainFrame or UIParent, "CENTER", 0, 0)
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(140)
-        m:SetMovable(true)
-        m:SetClampedToScreen(true)
-        m:RegisterForDrag("LeftButton")
-        m:SetScript("OnDragStart", m.StartMoving)
-        m:SetScript("OnDragStop", m.StopMovingOrSizing)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.border)
-        ns:MakeModal(m)
-
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 16, -14)
-        Theme:HookLocalizedFontString(title)
-        m.title = title
+        local m = Theme:CreateModalFrame("WishPetTacticsPetNoteModal", ns.MainFrame or UIParent, 380, 180, {
+            frameLevel = 140, closeBtn = false, titleFont = "GameFontNormal",
+        })
 
         local box = Theme:CreateFlatEditBox(m, 348, 28, MODAL_LOCALE_TEXT.notePetPh)
         box:SetPoint("TOPLEFT", 16, -54)
@@ -1418,65 +1144,3 @@ function ns:ShowPetNoteModal(speciesID, petName)
 end
 
 -- ==================== 4. 手动输入 NPC ID 或名称添加新目标弹窗 ====================
-function ns:ShowManualAddTargetModal()
-    self:HideAllPopups()
-    if not ns.ManualAddTargetModal then
-        local m = CreateFrame("Frame", "WishPetTacticsManualAddTargetModal", ns.MainFrame or UIParent, "BackdropTemplate")
-        m:SetSize(360, 150)
-        m:SetPoint("CENTER")
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(150)
-        m:SetMovable(true)
-        m:SetClampedToScreen(true)
-        m:RegisterForDrag("LeftButton")
-        m:SetScript("OnDragStart", m.StartMoving)
-        m:SetScript("OnDragStop", m.StopMovingOrSizing)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.border, true)
-        ns:MakeModal(m)
-        Theme:EnableDialogDrag(m)
-
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 16, -14)
-        Theme:HookLocalizedFontString(title)
-        title:SetText(MODAL_LOCALE_TEXT.addTargetTitle)
-
-        local sub = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        sub:SetPoint("TOPLEFT", 16, -38)
-        Theme:HookLocalizedFontString(sub)
-        sub:SetText(MODAL_LOCALE_TEXT.addTargetSub)
-
-        m.box = Theme:CreateFlatEditBox(m, 328, 28, MODAL_LOCALE_TEXT.addTargetPh)
-        m.box:SetPoint("TOPLEFT", 16, -58)
-
-        local cancelBtn = Theme:CreateFlatButton(m, 80, 26, "取消")
-        cancelBtn:SetPoint("BOTTOMRIGHT", -16, 14)
-        cancelBtn:SetScript("OnClick", function() m:Hide() end)
-
-        m.okBtn = Theme:CreateActionButton(m, 108, 26, "确认添加", "validate", nil, "PRIMARY")
-        m.okBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -8, 0)
-        m.okBtn:SetScript("OnClick", function()
-            local raw = strtrim(m.box:GetText() or "")
-            if raw == "" then return end
-
-            local route, rKey = ns:EnsureTargetRouteFromInput(raw)
-            m:Hide()
-            if route and rKey and ns.RoutingModal and ns.RoutingModal:IsShown() then
-                ns.RoutingModal.pendingTargetID = nil
-                ns.RoutingModal.pendingTargetName = nil
-                ns.RoutingModal.selectedKey = rKey
-                ns.RoutingModal:Refresh()
-            end
-        end)
-
-        m.box:SetScript("OnEnterPressed", function() m.okBtn:Click() end)
-
-        ns.ManualAddTargetModal = m
-    end
-
-    local m = ns.ManualAddTargetModal
-    m.box:SetText("")
-    m.box.placeholder:Show()
-    m:Show()
-    ns:BringModalToFront(m)
-    m.box:SetFocus()
-end

@@ -95,12 +95,16 @@
 ## 6.2.20
 
 ### 中文
-- 修复低等级宠物尚未学会 2、3 号技能时，对战动作条（`HUD.lua`）与队伍槽位卡片（`CompactLayout.lua`）仍显示未学会技能的问题：对战动作条不再回退读取宠物手册里未解锁的槽位技能 ID，队伍卡片按技能解锁等级自动隐藏未学会技能。
-- 修复练级宠物阵亡且队列中无其他存活练级宠物时无法顺延换队/补位的问题：在 `CanTeamFight` 与 `LoadTeamWithFallbackChain` 中新增两段评估——队列无存活宠时优先切换到不依赖练级队列的 2 队；若所有候选队伍均包含经验槽，则自动回退挑选本目标其他队伍之外的存活未满级宠物补位并同步加入队列。
+- 修复换队逻辑。
+- 完善战术备注查看功能。
+- 增加练级队列显示开关。
+- 增加界面快捷键。
 
 ### English
-- Fixed low-level pets displaying unlearned slot 2 and 3 abilities on the battle action bar (`HUD.lua`) and team slot cards (`CompactLayout.lua`): removed the `GetPetLoadOutInfo` fallback in the battle HUD so unlearned battle abilities stay hidden, and gated team card ability icons on unlock levels.
-- Fixed team switching stalling when the queued leveling pet dies and no living leveling pets remain in the queue: added two-pass evaluation in `CanTeamFight` and `LoadTeamWithFallbackChain` so routes prefer a ready non-leveling Team 2 first, and if all candidate teams have leveling slots, automatically fall back to a living unleveled pet (excluding this target's other teams) and sync it into the queue.
+- Fixed team-switching logic.
+- Improved strategy note viewing.
+- Added a toggle to show or hide the leveling queue.
+- Added interface keyboard shortcuts.
 
 ## 6.2.19
 

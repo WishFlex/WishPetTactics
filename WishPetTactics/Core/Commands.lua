@@ -1,11 +1,19 @@
 local ADDON_NAME, ns = ...
 BINDING_HEADER_WISHPETTACTICS = "Wish Pet Tactics"
+BINDING_NAME_WISHPETTACTICS_TOGGLE_MAIN = ns.locale == "zhCN" and "打开或关闭主界面"
+    or ns.locale == "zhTW" and "開啟或關閉主介面"
+    or "Toggle Main Window"
 BINDING_NAME_WISHPETTACTICS_TOGGLE_TARGETS = ns.locale == "zhCN" and "打开或关闭目标窗口"
     or ns.locale == "zhTW" and "開啟或關閉目標視窗"
     or "Toggle Target Window"
 BINDING_NAME_WISHPETTACTICS_TOGGLE_UI_STYLE = ns.locale == "zhCN" and "切换完整界面 / 纵向极简模式"
     or ns.locale == "zhTW" and "切換完整介面 / 縱向極簡模式"
     or "Toggle Full / Vertical Minimal View"
+
+function WishPetTactics_ToggleMain()
+    if not ns.db then return end
+    ns:ToggleMainFrame()
+end
 
 function WishPetTactics_ToggleTargets()
     if not ns.db then return end
@@ -33,6 +41,7 @@ end
 local legacyMainCommand = SlashCmdList["WISHREMATCH"]
 local HELP = {
     { "/wp", "打开或关闭主界面" },
+    { "/wp bind", "设置打开主界面快捷键" },
     { "/wp mode", "切换完整界面和纵向极简模式" },
     { "/wp minimal|full", "切换到指定界面" },
     { "/wp bind-mode", "设置界面切换快捷键" },
@@ -95,6 +104,8 @@ function ns:RunSlashCommand(message)
                 self:ShowMainFrame("HOME")
             end
             return
+        elseif command == "bind" then
+            return self:StartMainToggleKeybindCapture()
         elseif command == "bind-mode" then
             return self:StartUIStyleKeybindCapture()
         elseif command == "teams" then

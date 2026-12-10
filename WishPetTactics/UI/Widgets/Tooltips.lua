@@ -212,6 +212,7 @@ function ns:HideAllPopups()
     if ns.ExportChoiceModal then ns.ExportChoiceModal:Hide() end
     if ns.ExportModal then ns.ExportModal:Hide() end
     if ns.MissingPetsModal then ns.MissingPetsModal:Hide() end
+    if ns.TeamNotesPanel then ns.TeamNotesPanel:Hide() end
     if ns.ScriptWorkspaceModal and not (C_PetBattles and C_PetBattles.IsInBattle()) then
         ns.ScriptWorkspaceModal:Hide()
     end
@@ -482,16 +483,17 @@ function ns:ShowPetDetailTooltip(anchorFrame, pData, pinNow)
     ns.hoveredPetFrame = anchorFrame
     ns.hoveredPetData = pData
 
-    if not PetCardHover3DEnabled() and not IsShiftKeyDown() then
+    local shiftHeld = IsShiftKeyDown()
+    if not PetCardHover3DEnabled() and not shiftHeld then
         return
     end
-    if ns.PetCardModal and ns.PetCardModal:IsShown() and ns.PetCardModal.isPinned then
+    if not pinNow and not shiftHeld and ns.PetCardModal and ns.PetCardModal:IsShown() and ns.PetCardModal.isPinned then
         return
     end
     CancelPetCardHide()
     petCardHoverToken = petCardHoverToken + 1
     local token = petCardHoverToken
-    if pinNow or IsShiftKeyDown() then
+    if pinNow or shiftHeld then
         self:RenderPetCard(anchorFrame, pData, true)
         return
     end
@@ -1047,15 +1049,6 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
     card.sourceBox:SetText(srcText)
 end
 
-function ns:TogglePetCard(anchorFrame, pData)
-    if not pData then return end
-    if ns.PetCardModal and ns.PetCardModal:IsShown() and ns.PetCardModal.isPinned and ns.PetCardModal.currentSpeciesID == pData.speciesID and ns.PetCardModal.currentPetID == pData.petID then
-        ns.PetCardModal.isPinned = false
-        ns.PetCardModal:Hide()
-        return
-    end
-    self:RenderPetCard(anchorFrame, pData, true)
-end
 function ns:SetupTooltipHook()
     if self._gtSkinHooked or not GameTooltip then return end
     self._gtSkinHooked = true

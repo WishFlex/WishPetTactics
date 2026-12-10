@@ -152,18 +152,9 @@ function ns:ShowQuickInputModal(mode, defaultGroup)
     end
     self:HideAllPopups()
     if not ns.QuickInputModal then
-        local m = CreateFrame("Frame", "WishPetTacticsQuickInputModal", ns.MainFrame or UIParent, "BackdropTemplate")
-        m:SetSize(360, 145)
-        m:SetPoint("CENTER")
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(185)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.border, true)
-        if ns.MakeModal then ns:MakeModal(m) end
-        Theme:EnableDialogDrag(m)
-
-        m.title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        m.title:SetPoint("TOPLEFT", 16, -14)
-        Theme:HookLocalizedFontString(m.title)
+        local m = Theme:CreateModalFrame("WishPetTacticsQuickInputModal", ns.MainFrame or UIParent, 360, 145, {
+            frameLevel = 185, followAlpha = true, useDialogDrag = true, closeBtn = false, titleFont = "GameFontNormal",
+        })
 
         m.box = Theme:CreateFlatEditBox(m, 328, 28, "")
         m.box:SetPoint("TOPLEFT", 16, -46)
@@ -372,13 +363,7 @@ function ns:ShowMatrixGroupContextMenu(anchorRow, groupName)
     self:HideAllPopups()
 
     if not ns.MatrixGroupContextMenu then
-        local gm = CreateFrame("Frame", "WishPetTacticsMatrixGroupContextMenu", UIParent, "BackdropTemplate")
-        gm:SetSize(244, 128)
-        gm:SetFrameStrata("FULLSCREEN_DIALOG")
-        gm:SetFrameLevel(185)
-        gm:SetClampedToScreen(true)
-        gm:EnableMouse(true)
-        Theme:ApplyBackdrop(gm, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local gm = Theme:CreatePopupMenuShell("WishPetTacticsMatrixGroupContextMenu", UIParent, 244, 128, 185)
         gm.items = {}
 
         for i = 1, 6 do
@@ -422,54 +407,33 @@ function ns:ShowMatrixGroupContextMenu(anchorRow, groupName)
         gm:SetScale(ns.MainFrame:GetEffectiveScale() / UIParent:GetEffectiveScale())
     end
 
-    local row1 = gm.items[1]
-    row1.actionID = "NEW_TEAM"
-    row1.text:SetText(ns:T("|cff38bdf8在此分组中新建队伍|r"))
-    row1:SetSelected(false)
-    row1:Show()
-
-    local row2 = gm.items[2]
-    row2.actionID = "EXPORT_GROUP"
-    row2.text:SetText(ns:T("|cff10b981导出分组队伍（含脚本）|r"))
-    row2:SetSelected(false)
-    row2:Show()
-
+    local defs = {
+        { id = "NEW_TEAM",     text = ns:T("|cff38bdf8在此分组中新建队伍|r") },
+        { id = "QUEUE_GROUP",  text = ns:ForumText("将本组未满级宠物加入队列", "將本組未滿級寵物加入佇列", "Queue this group's under-level pets") },
+        { id = "EXPORT_GROUP", text = ns:T("|cff10b981导出分组队伍（含脚本）|r") },
+    }
     if groupName ~= "未分组队伍" then
-        local row3 = gm.items[3]
-        row3.actionID = "DEL_ONLY"
-        row3.text:SetText(ns:T("删除分组（保留队伍）"))
-        row3:SetSelected(false)
-        row3:Show()
-
-        local row4 = gm.items[4]
-        row4.actionID = "DEL_ALL"
-        row4.text:SetText(ns:T("|cffff4d4d删除分组及全部队伍|r"))
-        row4:SetSelected(false)
-        row4:Show()
-
-        local row5 = gm.items[5]
-        row5.actionID = "CANCEL"
-        row5.text:SetText(ns:T("取消"))
-        row5:SetSelected(false)
-        row5:Show()
-        gm:SetHeight(5 * 24 + 8)
-    else
-        local row3 = gm.items[3]
-        row3.actionID = "CANCEL"
-        row3.text:SetText(ns:T("取消"))
-        row3:SetSelected(false)
-        row3:Show()
-        gm.items[4]:Hide()
-        gm.items[5]:Hide()
-        gm:SetHeight(3 * 24 + 8)
+        defs[#defs + 1] = { id = "DEL_ONLY", text = ns:T("删除分组（保留队伍）") }
+        defs[#defs + 1] = { id = "DEL_ALL",  text = ns:T("|cffff4d4d删除分组及全部队伍|r") }
     end
+    defs[#defs + 1] = { id = "CANCEL", text = ns:T("取消") }
 
-    gm.items[6].actionID = "QUEUE_GROUP"
-    gm.items[6].text:SetText(ns:ForumText("将本组未满级宠物加入队列", "將本組未滿級寵物加入佇列", "Queue this group's under-level pets"))
-    gm.items[6]:ClearAllPoints()
-    gm.items[6]:SetPoint("TOPLEFT", 4, -(gm:GetHeight() - 4))
-    gm.items[6]:Show()
-    gm:SetHeight(gm:GetHeight() + 24)
+    for i = 1, 6 do
+        local row = gm.items[i]
+        local def = defs[i]
+        if def then
+            row.actionID = def.id
+            row.text:SetText(def.text)
+            row:SetSelected(false)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 4, -4 - ((i - 1) * 24))
+            row:Show()
+        else
+            row.actionID = nil
+            row:Hide()
+        end
+    end
+    gm:SetHeight(#defs * 24 + 8)
     ShowAnchoredContextMenu(gm, anchorRow, function()
         local node = anchorRow.node
         return node and node.nodeType == "GROUP" and node.groupName == groupName
@@ -508,26 +472,13 @@ function ns:ShowChangeTeamTargetModal(teamObj, sourceRouteKey)
     self:HideAllPopups()
 
     if not ns.ChangeTargetModal then
-        local m = CreateFrame("Frame", "WishPetTacticsChangeTargetModal", ns.MainFrame or UIParent, "BackdropTemplate")
-        m:Hide()
-        m:SetSize(420, 104)
-        m:SetPoint("CENTER")
-        tinsert(UISpecialFrames, m:GetName())
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetFrameLevel(185)
-        Theme:ApplyBackdrop(m, Theme.Colors.bgPopup, Theme.Colors.border, true)
-        if ns.MakeModal then ns:MakeModal(m) end
-        Theme:EnableDialogDrag(m)
-
-        local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 16, -14)
-        title:SetPoint("RIGHT", -48, 0)
-        title:SetJustifyH("LEFT")
-        title:SetWordWrap(false)
-        m.title = title
-
-        local close = Theme:CreateCloseIconButton(m, function() m:Hide() end)
-        close:SetPoint("TOPRIGHT", -14, -14)
+        local m = Theme:CreateModalFrame("WishPetTacticsChangeTargetModal", ns.MainFrame or UIParent, 420, 104, {
+            hidden = true, frameLevel = 185, followAlpha = true, useDialogDrag = true,
+            addToSpecialFrames = true, titleFont = "GameFontNormal",
+        })
+        m.title:SetPoint("RIGHT", -48, 0)
+        m.title:SetJustifyH("LEFT")
+        m.title:SetWordWrap(false)
 
         local box = Theme:CreateFlatEditBox(m, 276, 26, "输入 NPC ID 或 NPC 名称...")
         box:SetPoint("TOPLEFT", 16, -39)
@@ -993,13 +944,7 @@ function ns:TogglePetFilterMenu(anchorBtn)
     self:HideAllPopups()
 
     if not ns.PetFilterMenu then
-        local menu = CreateFrame("Frame", "WishPetTacticsPetFilterMenu", UIParent, "BackdropTemplate")
-        menu:SetSize(192, #MAIN_FILTER_DEFS * 24 + 32)
-        menu:SetFrameStrata("FULLSCREEN_DIALOG")
-        menu:SetFrameLevel(190)
-        menu:SetClampedToScreen(true)
-        menu:EnableMouse(true)
-        Theme:ApplyBackdrop(menu, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local menu = Theme:CreatePopupMenuShell("WishPetTacticsPetFilterMenu", UIParent, 192, #MAIN_FILTER_DEFS * 24 + 32, 190)
 
         local title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         title:SetPoint("TOPLEFT", 10, -8)
@@ -1012,13 +957,7 @@ function ns:TogglePetFilterMenu(anchorBtn)
         title:SetJustifyH("LEFT")
         title:SetWordWrap(false)
 
-        local subMenu = CreateFrame("Frame", "WishPetTacticsPetFilterSubMenu", menu, "BackdropTemplate")
-        subMenu:SetSize(184, 260)
-        subMenu:SetFrameStrata("FULLSCREEN_DIALOG")
-        subMenu:SetFrameLevel(200)
-        subMenu:SetClampedToScreen(true)
-        subMenu:EnableMouse(true)
-        Theme:ApplyBackdrop(subMenu, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local subMenu = Theme:CreatePopupMenuShell("WishPetTacticsPetFilterSubMenu", menu, 184, 260, 200)
         subMenu:Hide()
         subMenu.rows = {}
         ns.PetFilterSubMenu = subMenu
@@ -1301,13 +1240,7 @@ function ns:ToggleQueueFilterMenu(anchorBtn)
     self:HideAllPopups()
 
     if not ns.QueueFilterDrawer then
-        local qd = CreateFrame("Frame", "WishPetTacticsQueueFilterDrawer", UIParent, "BackdropTemplate")
-        qd:SetSize(258, #QUEUE_DRAWER_DEFS * 24.5 + 34)
-        qd:SetFrameStrata("FULLSCREEN_DIALOG")
-        qd:SetFrameLevel(190)
-        qd:SetClampedToScreen(true)
-        qd:EnableMouse(true)
-        Theme:ApplyBackdrop(qd, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local qd = Theme:CreatePopupMenuShell("WishPetTacticsQueueFilterDrawer", UIParent, 258, #QUEUE_DRAWER_DEFS * 24.5 + 34, 190)
 
         local closeBtn = Theme:CreateCloseIconButton(qd, function() ns:HideAllPopups() end)
         closeBtn:SetPoint("TOPRIGHT", -10, -8)
@@ -1320,13 +1253,7 @@ function ns:ToggleQueueFilterMenu(anchorBtn)
         Theme:HookLocalizedFontString(title)
         title:SetText(ns:T("|cff3b82f6练级队列设置（自动保存）|r"))
 
-        local qSub = CreateFrame("Frame", "WishPetTacticsQueueFilterSubMenu", qd, "BackdropTemplate")
-        qSub:SetSize(176, 260)
-        qSub:SetFrameStrata("FULLSCREEN_DIALOG")
-        qSub:SetFrameLevel(200)
-        qSub:SetClampedToScreen(true)
-        qSub:EnableMouse(true)
-        Theme:ApplyBackdrop(qSub, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local qSub = Theme:CreatePopupMenuShell("WishPetTacticsQueueFilterSubMenu", qd, 176, 260, 200)
         qSub:Hide()
         qSub.rows = {}
         qd.qSub = qSub
@@ -1575,13 +1502,7 @@ function ns:ShowPetContextMenu(anchorRow, petData)
     self:HideAllPopups()
 
     if not ns.PetContextMenu then
-        local pm = CreateFrame("Frame", "WishPetTacticsPetContextMenu", UIParent, "BackdropTemplate")
-        pm:SetSize(162, 272)
-        pm:SetFrameStrata("FULLSCREEN_DIALOG")
-        pm:SetFrameLevel(190)
-        pm:SetClampedToScreen(true)
-        pm:EnableMouse(true)
-        Theme:ApplyBackdrop(pm, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local pm = Theme:CreatePopupMenuShell("WishPetTacticsPetContextMenu", UIParent, 162, 272, 190)
 
         local headerTitle = pm:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         headerTitle:SetPoint("TOPLEFT", 12, -8)
@@ -1790,7 +1711,7 @@ function ns:ShowPetContextMenu(anchorRow, petData)
     pm.items[9].text:SetText(ns:T(inQueue and "移出练级队列" or "加入队列首位"))
 
     local visibleRows = 0
-    for _, i in ipairs({1, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12}) do
+    for _, i in ipairs({1, 8, 9, 7, 2, 3, 4, 5, 6, 11, 10, 12}) do
         local item = pm.items[i]
         local visible = true
         if i == 9 then
@@ -1818,17 +1739,17 @@ end
 -- ==================== 5. 队伍列表右键菜单（支持导出队伍字符串 / 单独导出纯脚本） ====================
 local TEAM_MENU_LABELS = {
     [1]  = "|cff38bdf8编辑队伍|r",
-    [2]  = "重命名",
-    [3]  = "|cffc678dd编辑脚本|r",
-    [4]  = "移动到分组",
-    [5]  = "更改关联目标",
-    [6]  = "|cff38bdf8新建队伍|r",
-    [7]  = "|cff10b981新建分组|r",
-    [8]  = "导出队伍（含脚本）",
-    [9]  = ns:T("导出脚本"),
-    [10] = "|cffff4d4d删除队伍|r",
-    [11] = ns.locale == "zhTW" and "查看戰術備註" or ns.locale == "zhCN" and "查看战术备注" or "Strategy notes",
-    [12] = ns:ForumText("本队未满级宠物加入队列", "本隊未滿級寵物加入佇列", "Queue under-level pets"),
+    [2]  = "|cff38bdf8新建队伍|r",
+    [3]  = "重命名",
+    [4]  = "导出队伍（含脚本）",
+    [5]  = ns.locale == "zhTW" and "查看戰術備註" or ns.locale == "zhCN" and "查看战术备注" or "Strategy notes",
+    [6]  = "|cffc678dd编辑脚本|r",
+    [7]  = ns:T("导出脚本"),
+    [8]  = "移动到分组",
+    [9]  = "|cff10b981新建分组|r",
+    [10] = "更改关联目标",
+    [11] = ns:ForumText("本队未满级宠物加入队列", "本隊未滿級寵物加入佇列", "Queue under-level pets"),
+    [12] = "|cffff4d4d删除队伍|r",
     [13] = "取消",
 }
 
@@ -1838,13 +1759,7 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
     if not team then return end
 
     if not ns.ContextMenu then
-        local cm = CreateFrame("Frame", "WishPetTacticsContextMenu", UIParent, "BackdropTemplate")
-        cm:SetSize(212, #TEAM_MENU_LABELS * 24 + 8)
-        cm:SetFrameStrata("FULLSCREEN_DIALOG")
-        cm:SetFrameLevel(190)
-        cm:SetClampedToScreen(true)
-        cm:EnableMouse(true)
-        Theme:ApplyBackdrop(cm, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local cm = Theme:CreatePopupMenuShell("WishPetTacticsContextMenu", UIParent, 212, #TEAM_MENU_LABELS * 24 + 8, 190)
 
         local grpSub = CreateFrame("Frame", "WishPetTacticsTeamGroupSubMenu", cm, "BackdropTemplate")
         grpSub:SetSize(166, 200)
@@ -1882,10 +1797,10 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
             item.arrow = Theme:CreateArrowTexture(item, 11, "RIGHT")
             item.arrow:SetPoint("RIGHT", -6, 0)
             item.arrow:SetVertexColor(0.38, 0.65, 0.98, 1)
-            item.arrow:SetShown(i == 4)
+            item.arrow:SetShown(i == 8)
 
             item:HookScript("OnEnter", function(selfBtn)
-                if selfBtn.rowIdx == 4 then
+                if selfBtn.rowIdx == 8 then
                     AnchorSubMenuSmart(cm, selfBtn, grpSub, 166)
                     grpSub:SetFrameLevel(cm:GetFrameLevel() + 5)
                     grpSub:Show()
@@ -1905,42 +1820,42 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
 
                 if idx == 1 then
                     ns:HideAllPopups()
-                    ns:OpenCompactTeamEditor(tIdx)
+                    ns:ShowTeamBuilderModal(nil, tObj.group, tIdx)
                 elseif idx == 2 then
                     ns:HideAllPopups()
-                    if ns.ShowTeamEditModal then ns:ShowTeamEditModal(tIdx) end
+                    ns:ShowTeamBuilderModal(nil, tObj.group or "未分组队伍")
                 elseif idx == 3 then
+                    ns:HideAllPopups()
+                    if ns.ShowTeamEditModal then ns:ShowTeamEditModal(tIdx) end
+                elseif idx == 4 then
+                    ns:HideAllPopups()
+                    OpenTeamStringExportModal(tObj, tIdx, nil)
+                elseif idx == 5 then
+                    ns:HideAllPopups()
+                    ns:ShowTeamNotes(tObj)
+                elseif idx == 6 then
                     ns:HideAllPopups()
                     ns:RequestCompactTeamSwitch(tIdx, function()
                         if ns.ToggleScriptWorkspace then ns:ToggleScriptWorkspace(true) end
                     end)
-                elseif idx == 5 then
-                    ns:HideAllPopups()
-                    ns:ShowChangeTeamTargetModal(tObj, nil)
-                elseif idx == 6 then
-                    ns:HideAllPopups()
-                    ns:BeginCompactTeamDraft()
                 elseif idx == 7 then
-                    ns:ShowQuickInputModal("NEW_GROUP")
-                elseif idx == 8 then
-                    ns:HideAllPopups()
-                    OpenTeamStringExportModal(tObj, tIdx, nil)
-                elseif idx == 9 then
                     ns:HideAllPopups()
                     OpenTeamScriptExportModal(tObj)
+                elseif idx == 9 then
+                    ns:ShowQuickInputModal("NEW_GROUP")
                 elseif idx == 10 then
+                    ns:HideAllPopups()
+                    ns:ShowChangeTeamTargetModal(tObj, nil)
+                elseif idx == 11 then
+                    ns:HideAllPopups()
+                    ns:EnqueueTeamPets({tObj})
+                elseif idx == 12 then
                     ns:HideAllPopups()
                     if #ns.db.teams > 1 then
                         RequestDestructiveDelete({tObj}, function()
                             if ns:DeleteTeamByName(tObj.name) then ns:RefreshAllUI() end
                         end)
                     end
-                elseif idx == 11 then
-                    ns:HideAllPopups()
-                    ns:ShowTeamNotes(tObj)
-                elseif idx == 12 then
-                    ns:HideAllPopups()
-                    ns:EnqueueTeamPets({tObj})
                 elseif idx == 13 then
                     ns:HideAllPopups()
                 end
@@ -2020,20 +1935,9 @@ function ns:ShowRouteTargetContextMenu(anchorRow, routeKey, matrixTargetKey)
     self:HideAllPopups()
 
     if not ns.RouteTargetContextMenu then
-        local rtm = CreateFrame("Frame", "WishPetTacticsRouteTargetContextMenu", UIParent, "BackdropTemplate")
-        rtm:SetSize(224, #ROUTE_TARGET_MENU_LABELS * 24 + 8)
-        rtm:SetFrameStrata("FULLSCREEN_DIALOG")
-        rtm:SetFrameLevel(290)
-        rtm:SetClampedToScreen(true)
-        rtm:EnableMouse(true)
-        Theme:ApplyBackdrop(rtm, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local rtm = Theme:CreatePopupMenuShell("WishPetTacticsRouteTargetContextMenu", UIParent, 224, #ROUTE_TARGET_MENU_LABELS * 24 + 8, 290)
         rtm.items = {}
-        local groupSub = CreateFrame("Frame", "WishPetTacticsTargetGroupSubMenu", rtm, "BackdropTemplate")
-        groupSub:SetSize(180, 32)
-        groupSub:SetFrameStrata("FULLSCREEN_DIALOG")
-        groupSub:SetClampedToScreen(true)
-        groupSub:EnableMouse(true)
-        Theme:ApplyBackdrop(groupSub, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local groupSub = Theme:CreatePopupMenuShell("WishPetTacticsTargetGroupSubMenu", rtm, 180, 32)
         groupSub.rows, groupSub.offset = {}, 0
         groupSub:Hide()
         function groupSub:Refresh()
@@ -2187,7 +2091,7 @@ function ns:ShowRouteTargetContextMenu(anchorRow, routeKey, matrixTargetKey)
 
     rtm.groupSub:Hide()
     rtm.groupSub.offset = 0
-    local order = matrixTargetKey and {8, 9, 3, 4, 5, 6, 7} or {1, 2, 8, 9, 3, 4, 5, 6, 7}
+    local order = matrixTargetKey and {3, 4, 8, 9, 5, 6, 7} or {1, 2, 3, 4, 8, 9, 5, 6, 7}
     for _, item in ipairs(rtm.items) do item:Hide() end
     for row, idx in ipairs(order) do
         local item = rtm.items[idx]
@@ -2212,15 +2116,15 @@ end
 local ROUTE_TEAM_MENU_LABELS = {
     [1]  = "|cff10b981加载队伍|r",
     [2]  = "|cff38bdf8编辑队伍|r",
-    [3]  = "|cffc678dd编辑脚本|r",
-    [4]  = "重命名队伍",
-    [5]  = "更改关联目标",
-    [6]  = "导出队伍（含脚本）",
+    [3]  = "重命名队伍",
+    [4]  = "导出队伍（含脚本）",
+    [5]  = ns.locale == "zhTW" and "查看戰術備註" or ns.locale == "zhCN" and "查看战术备注" or "Strategy notes",
+    [6]  = "|cffc678dd编辑脚本|r",
     [7]  = ns:T("导出脚本"),
-    [8]  = "|cffffb800解除当前目标关联|r",
-    [9]  = "|cffff4d4d删除队伍|r",
-    [10] = ns.locale == "zhTW" and "查看戰術備註" or ns.locale == "zhCN" and "查看战术备注" or "Strategy notes",
-    [11] = ns:ForumText("本队未满级宠物加入队列", "本隊未滿級寵物加入佇列", "Queue under-level pets"),
+    [8]  = "更改关联目标",
+    [9]  = ns:ForumText("本队未满级宠物加入队列", "本隊未滿級寵物加入佇列", "Queue under-level pets"),
+    [10] = "|cffffb800解除当前目标关联|r",
+    [11] = "|cffff4d4d删除队伍|r",
     [12] = "取消",
 }
 
@@ -2232,13 +2136,7 @@ function ns:ShowRouteTeamContextMenu(anchorRow, routeKey, teamName)
     if not teamObj then return end
 
     if not ns.RouteTeamContextMenu then
-        local rcm = CreateFrame("Frame", "WishPetTacticsRouteTeamContextMenu", UIParent, "BackdropTemplate")
-        rcm:SetSize(220, #ROUTE_TEAM_MENU_LABELS * 24 + 8)
-        rcm:SetFrameStrata("FULLSCREEN_DIALOG")
-        rcm:SetFrameLevel(290)
-        rcm:SetClampedToScreen(true)
-        rcm:EnableMouse(true)
-        Theme:ApplyBackdrop(rcm, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local rcm = Theme:CreatePopupMenuShell("WishPetTacticsRouteTeamContextMenu", UIParent, 220, #ROUTE_TEAM_MENU_LABELS * 24 + 8, 290)
         rcm.items = {}
 
         for i = 1, #ROUTE_TEAM_MENU_LABELS do
@@ -2256,34 +2154,34 @@ function ns:ShowRouteTeamContextMenu(anchorRow, routeKey, teamName)
                     ns:RequestCompactTeamSwitch(tIdx)
                 elseif idx == 2 and tObj and tIdx then
                     ns:ShowTeamBuilderModal(rKey, tObj.group, tIdx)
-                elseif idx == 3 and tObj and tIdx then
-                    ns:RequestCompactTeamSwitch(tIdx, function()
-                        if ns.ToggleScriptWorkspace then ns:ToggleScriptWorkspace(true) end
-                    end)
-                elseif idx == 4 and tIdx then
+                elseif idx == 3 and tIdx then
                     if ns.ShowTeamEditModal then ns:ShowTeamEditModal(tIdx) end
-                elseif idx == 5 and tObj then
-                    ns:ShowChangeTeamTargetModal(tObj, rKey)
-                elseif idx == 6 and tObj then
+                elseif idx == 4 and tObj then
                     local route = rKey and ns.db and ns.db.routeMappings and ns.db.routeMappings[rKey]
                     local overrideID = route and tonumber(route.npcID) or nil
                     OpenTeamStringExportModal(tObj, tIdx, overrideID)
+                elseif idx == 5 and tObj then
+                    ns:ShowTeamNotes(tObj)
+                elseif idx == 6 and tObj and tIdx then
+                    ns:RequestCompactTeamSwitch(tIdx, function()
+                        if ns.ToggleScriptWorkspace then ns:ToggleScriptWorkspace(true, true) end
+                    end)
                 elseif idx == 7 and tObj then
                     OpenTeamScriptExportModal(tObj)
-                elseif idx == 8 and tName then
+                elseif idx == 8 and tObj then
+                    ns:ShowChangeTeamTargetModal(tObj, rKey)
+                elseif idx == 9 and tObj then
+                    ns:EnqueueTeamPets({tObj})
+                elseif idx == 10 and tName then
                     ns:RemoveTeamFromTarget(tName, rKey)
                     if ns.RoutingModal and ns.RoutingModal:IsShown() then ns.RoutingModal:Refresh() end
                     ns:RefreshAllUI()
-                elseif idx == 9 and tObj and #ns.db.teams > 1 then
+                elseif idx == 11 and tObj and #ns.db.teams > 1 then
                     RequestDestructiveDelete({tObj}, function()
                         ns:DeleteTeamByName(tObj.name)
                         if ns.RoutingModal and ns.RoutingModal:IsShown() then ns.RoutingModal:Refresh() end
                         ns:RefreshAllUI()
                     end)
-                elseif idx == 10 and tObj then
-                    ns:ShowTeamNotes(tObj)
-                elseif idx == 11 and tObj then
-                    ns:EnqueueTeamPets({tObj})
                 end
             end)
             rcm.items[i] = item
@@ -2317,12 +2215,7 @@ function ns:ShowBuilderAbilityMenu(anchorBtn, bm, slotIdx, abCol, speciesID)
     if not sortedIDs or #sortedIDs < 6 then return end
 
     if not ns.BuilderAbilityPopup then
-        local pop = CreateFrame("Frame", "WishPetTacticsBuilderAbilityPopup", UIParent, "BackdropTemplate")
-        pop:SetSize(210, 66)
-        pop:SetFrameStrata("FULLSCREEN_DIALOG")
-        pop:SetFrameLevel(300)
-        pop:EnableMouse(true)
-        Theme:ApplyBackdrop(pop, Theme.Colors.bgPopup, Theme.Colors.border, true)
+        local pop = Theme:CreatePopupMenuShell("WishPetTacticsBuilderAbilityPopup", UIParent, 210, 66, 300)
         pop.btns = {}
 
         for tier = 1, 2 do
@@ -2459,21 +2352,10 @@ function ns:ShowTeamBuilderModal(routeKey, defaultGroup, editTeamIndex)
 
     if not ns.TeamBuilderModal then
         local px = Theme:GetPixelScale()
-        local bm = CreateFrame("Frame", "WishPetTacticsTeamBuilderModal", parentFrame, "BackdropTemplate")
-        bm:Hide()
-        bm:SetSize(480, 428)
-        bm:SetPoint("CENTER", 0, 0)
-        bm:SetFrameStrata("FULLSCREEN_DIALOG")
-        bm:SetFrameLevel(280)
-        bm:SetMovable(true)
-        bm:SetClampedToScreen(true)
-        bm:EnableMouse(true)
-        bm:RegisterForDrag("LeftButton")
-        bm:SetScript("OnDragStart", bm.StartMoving)
-        bm:SetScript("OnDragStop", bm.StopMovingOrSizing)
-        Theme:ApplyBackdrop(bm, { 0.073, 0.073, 0.073, 0.98 }, Theme.Colors.border, true)
-        if ns.MakeModal then ns:MakeModal(bm) end
-        Theme:EnableDialogDrag(bm)
+        local bm = Theme:CreateModalFrame("WishPetTacticsTeamBuilderModal", parentFrame, 480, 428, {
+            hidden = true, frameLevel = 280, bgColor = { 0.073, 0.073, 0.073, 0.98 },
+            followAlpha = true, useDialogDrag = true, closeBtn = false,
+        })
 
         bm:HookScript("OnHide", function(selfModal)
             ClearBuilderDrag(selfModal)

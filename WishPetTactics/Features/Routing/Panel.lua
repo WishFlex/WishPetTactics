@@ -318,8 +318,7 @@ function ns:ShowRoutingModal(standalone, preferTeam)
         local scriptJumpBtn = Theme:CreateActionButton(rm, 108, 24, "|cffc084fc脚本编辑器|r", "script")
         scriptJumpBtn:SetPoint("RIGHT", closeBtn, "LEFT", -10, 0)
         scriptJumpBtn:SetScript("OnClick", function()
-            rm:Hide()
-            if ns.ToggleScriptWorkspace then ns:ToggleScriptWorkspace(true) end
+            if ns.ToggleScriptWorkspace then ns:ToggleScriptWorkspace(true, true) end
         end)
 
         local hotkeyBtn = Theme:CreateActionButton(rm, 136, 24, ns:TF("战斗键：%s", "|cff38bdf8" .. ns:FormatHotKeyDisplay() .. "|r"), "hotkey")

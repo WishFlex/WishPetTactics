@@ -84,6 +84,7 @@ local DEFAULT_DB = {
         battleHudEnemySkillsVisible = false,
         battleHudSidebarOpen = true,
         petCardHover3D     = true,
+        alwaysShowLevelingQueue = true,
         hudViewMode        = 1, -- 1:脚本日志 | 2:角色升级监控 | 3:宠物升级监控
         lastPetDrawerTab   = "PETS",
         mainUIStyle        = "FULL", -- FULL or MINIMAL; presentation only
@@ -245,24 +246,10 @@ function ns:BumpTeamTreeRevision()
     end
 end
 
-function ns:InvalidateTeamAudit(team)
-    if team then
-        team._auditRev = nil
-        team._auditResult = nil
-    end
-    self:BumpTeamTreeRevision()
-end
-
 function ns:InvalidatePetAndTeamCache()
     self._petCacheDirty = true
     self._petJournalRevision = self._petJournalRevision + 1
     self:BumpTeamTreeRevision()
-end
-
-function ns:UnpackPetInfo(packed)
-    if not packed then return nil, nil end
-    local lv = packed % 64
-    return (packed - lv) / 64, lv
 end
 
 function ns:GetPetJournalCache()
@@ -1710,10 +1697,6 @@ function ns:OpenBlizzardCollectionsTab(tabIndex)
     end
 end
 
-function ns:OpenBlizzardMounts()
-    self:OpenBlizzardCollectionsTab(1)
-end
-
 -- ==================== 轻量级小地图入口按钮（静止零 CPU，支持圆形/方形小地图拖拽） ====================
 function ns:CreateMinimapButton()
     if ns.MinimapButton or not Minimap then return ns.MinimapButton end
@@ -1949,12 +1932,6 @@ function ns:ExportSingleTeamString(teamOrIdx, isCurrentSelected, overrideNpcID)
     end
     local headerGroup = (team.group and team.group ~= "") and string.format("__ %s:1:0::: __\n\n", team.group) or ""
     return headerGroup .. self:FormatSingleTeamExportString(team, isCurrentSelected, overrideNpcID)
-end
-
-function ns:ExportCurrentTeamString()
-    local team = ns.db and ns.db.teams and ns.db.teams[ns.db.selectedTeamIdx]
-    if not team then return "" end
-    return self:ExportSingleTeamString(team, true)
 end
 
 -- 导出指定分组下的全部队伍（包含分组头、每支队伍的目标 NPC ID、宠物技能与各自脚本）
@@ -3174,6 +3151,7 @@ coreFrame:SetScript("OnEvent", function(self, event, arg1)
             WishRematchDB = MergeDefaults(DEFAULT_DB, WishRematchDB)
             ns.db = WishRematchDB
             if ns.ApplyUIStyleBinding then ns:ApplyUIStyleBinding() end
+            if ns.ApplyMainToggleBinding then ns:ApplyMainToggleBinding() end
 
             ns:EnsureTeamGroup("未分组队伍")
             if #ns.db.teams == 0 then

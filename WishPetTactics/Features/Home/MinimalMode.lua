@@ -26,75 +26,13 @@ local HEADER_TEX_ROOT = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Assets\\Textur
 local ACTION_TEX_ROOT = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Assets\\Textures\\Actions\\"
 local STATUS_TEX_ROOT = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Assets\\Textures\\Status\\"
 
+local MINI_LINK_OPTS = { mutedColor = { 0.62, 0.76, 0.86 }, hoverColor = { 0.96, 0.99, 1 }, lineColor = { 0.1, 0.87, 1, 0.9 }, useTextChangedHook = true }
 local function Link(parent, text, width, callback, alignment, iconPath)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(width, 24)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    local effAlign = alignment or "LEFT"
-    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    if iconPath then
-        local ic = b:CreateTexture(nil, "ARTWORK")
-        Theme:ConfigureButtonIcon(ic, iconPath)
-        ic:SetAlpha(1)
-        b.icon = ic
-    else
-        b.text:SetPoint("LEFT", 1, 0)
-        b.text:SetPoint("RIGHT", -1, 0)
-    end
-    b.text:SetJustifyH(effAlign)
-    b.text:SetWordWrap(false)
-    b.text:SetText(T(text))
-    b.text:SetTextColor(0.62, 0.76, 0.86)
-    Theme:HookLocalizedFontString(b.text)
-    b.line = b:CreateTexture(nil, "ARTWORK")
-    b.line:SetColorTexture(0.1, 0.87, 1, 0.9)
-    b.line:SetHeight(1)
-    local function ShouldHideLine()
-        return b._noUnderline or Theme:IsIconOrSymbolOnlyText(b.text:GetText())
-    end
-    local function SyncMiniLineWidth()
-        if b.icon then Theme:LayoutLinkIcon(b, effAlign) end
-        if ShouldHideLine() then
-            b.line:Hide()
-            return
-        end
-        local align = b.text:GetJustifyH() or effAlign
-        local extW = b.icon and (b.icon:GetWidth() + 4) or 0
-        Theme:AnchorStandardUnderline(b.line, b, b.text, align, extW)
-    end
-    b.text._wishOnTextChanged = function()
-        if b.icon or b.line:IsShown() then SyncMiniLineWidth() end
-    end
-    if b.icon then Theme:RegisterInlineIconMetrics(b, SyncMiniLineWidth)
-    else SyncMiniLineWidth() end
-    b.line:Hide()
-    b:SetScript("OnEnter", function(self)
-        self.text:SetTextColor(0.96, 0.99, 1)
-        if not ShouldHideLine() then
-            SyncMiniLineWidth()
-            self.line:Show()
-        else
-            self.line:Hide()
-        end
-    end)
-    b:SetScript("OnLeave", function(self)
-        self.text:SetTextColor(0.62, 0.76, 0.86)
-        self.line:Hide()
-    end)
-    b:SetScript("OnClick", callback)
-    return b
+    return Theme:CreateLinkButton(parent, text, width, callback, alignment, iconPath, MINI_LINK_OPTS)
 end
 
 local function Tip(button, label)
-    button:HookScript("OnEnter", function(self)
-        local txt = T(type(label) == "function" and label() or label)
-        if txt and txt ~= "" then
-            ns:ShowCustomTooltip(self, "ANCHOR_TOP", txt)
-        end
-    end)
-    button:HookScript("OnLeave", function(self)
-        ns:HideCustomTooltip(self)
-    end)
+    Theme:AttachTooltip(button, label, "ANCHOR_TOP")
 end
 
 local function MakePickerRow(picker, index)
@@ -363,11 +301,14 @@ function ns:RefreshMinimalPicker()
         end
     end
     picker.empty:SetShown(#items == 0)
+    local queueCount = self.Leveling and self.Leveling.GetManualQueueCount and self.Leveling:GetManualQueueCount() or 0
+    local showQueueImport = (picker.mode == "QUEUE" and #items == 0 and queueCount == 0)
+    if picker.queueImportBtn then picker.queueImportBtn:SetShown(showQueueImport) end
     if #items == 0 then
         if picker.mode == "TEAMS" then
             picker.empty:SetText(T("没有符合条件的队伍。"))
         elseif picker.mode == "QUEUE" then
-            picker.empty:SetText(T("练级队列中没有宠物。"))
+            picker.empty:SetText(T(queueCount == 0 and "练级队列为空。" or "练级队列中没有宠物。"))
         else
             picker.empty:SetText(T("没有符合条件的宠物。"))
         end
@@ -628,78 +569,97 @@ function ns:ToggleMainUIStyle()
     return self:SetMainUIStyle(current == "MINIMAL" and "FULL" or "MINIMAL")
 end
 
--- Store this preference in account-level SavedVariables and attach an override
+-- Store these preferences in account-level SavedVariables and attach overrides
 -- on each character, since Blizzard's normal binding set can be character-specific.
 local UI_STYLE_BINDING = "WISHPETTACTICS_TOGGLE_UI_STYLE"
+local MAIN_TOGGLE_BINDING = "WISHPETTACTICS_TOGGLE_MAIN"
 
-function ns:GetUIStyleKeyText()
-    local key = ns.db and ns.db.settings and ns.db.settings.uiStyleHotKey
-    if key == nil then key = GetBindingKey and GetBindingKey(UI_STYLE_BINDING) end
+local function GetSavedHotkeyText(self, settingKey, bindingName)
+    local key = ns.db and ns.db.settings and ns.db.settings[settingKey]
+    if key == nil then key = GetBindingKey and GetBindingKey(bindingName) end
     if key == "" then key = nil end
     return key and (self.FormatHotKeyDisplay and self:FormatHotKeyDisplay(key) or key)
         or self:T("未绑定")
 end
 
-function ns:ApplyUIStyleBinding()
+local function ApplySavedHotkeyBinding(self, driverField, driverName, settingKey, bindingName, onClick)
     if InCombatLockdown() or not ns.db or not ns.db.settings then return false end
     local settings = ns.db.settings
-    if settings.uiStyleHotKey == nil then
-        local legacyKeys = { GetBindingKey(UI_STYLE_BINDING) }
-        settings.uiStyleHotKey = legacyKeys[1] or ""
+    if settings[settingKey] == nil then
+        local legacyKeys = { GetBindingKey(bindingName) }
+        settings[settingKey] = legacyKeys[1] or ""
     end
-    if not self.UIStyleBindingDriver then
-        local driver = CreateFrame("Button", "WishPetTacticsUIStyleBindingDriver", UIParent)
+    if not self[driverField] then
+        local driver = CreateFrame("Button", driverName, UIParent)
         driver:SetSize(1, 1)
         driver:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", -10, -10)
         driver:SetFrameStrata("HIGH")
         driver:SetAlpha(0)
         driver:EnableMouse(false)
-        driver:SetScript("OnClick", function()
-            if WishPetTactics_ToggleUIStyle then WishPetTactics_ToggleUIStyle() end
-        end)
+        driver:SetScript("OnClick", onClick)
         driver:Show()
-        self.UIStyleBindingDriver = driver
+        self[driverField] = driver
     end
-    local driver = self.UIStyleBindingDriver
+    local driver = self[driverField]
     ClearOverrideBindings(driver)
-    local key = settings.uiStyleHotKey
+    local key = settings[settingKey]
     if key ~= "" and SetOverrideBindingClick then
-        SetOverrideBindingClick(driver, true, key, "WishPetTacticsUIStyleBindingDriver")
+        SetOverrideBindingClick(driver, true, key, driverName)
     end
     return true
 end
 
-local function SaveUIStyleBinding(key)
+local function SaveSavedHotkeyBinding(settingKey, bindingName, key, applyMethod)
     if InCombatLockdown() then return false, T("战斗中无法设置切换快捷键") end
-    local previousKeys = { GetBindingKey(UI_STYLE_BINDING) }
+    local previousKeys = { GetBindingKey(bindingName) }
     if key then
         local assigned = GetBindingAction(key, true)
-        if assigned and assigned ~= "" and assigned ~= UI_STYLE_BINDING then
+        if assigned and assigned ~= "" and assigned ~= bindingName then
             return false, T("该按键已被占用，请选择其他按键。")
         end
-        if not SetBinding(key, UI_STYLE_BINDING) then
+        if not SetBinding(key, bindingName) then
             return false, T("无法保存切换快捷键")
         end
     end
     for _, oldKey in ipairs(previousKeys) do
         if oldKey ~= key and not SetBinding(oldKey) then
             if key then SetBinding(key) end
-            for _, restore in ipairs(previousKeys) do SetBinding(restore, UI_STYLE_BINDING) end
+            for _, restore in ipairs(previousKeys) do SetBinding(restore, bindingName) end
             return false, T("无法保存切换快捷键")
         end
     end
     if SaveBindings and GetCurrentBindingSet then
         pcall(SaveBindings, GetCurrentBindingSet())
     end
-    ns.db.settings.uiStyleHotKey = key or ""
-    if ns.ApplyUIStyleBinding then ns:ApplyUIStyleBinding() end
+    ns.db.settings[settingKey] = key or ""
+    if ns[applyMethod] then ns[applyMethod](ns) end
     if ns.ApplyBattleHotKeyBinding then ns:ApplyBattleHotKeyBinding() end
     return true
 end
 
-function ns:StartUIStyleKeybindCapture()
+function ns:GetUIStyleKeyText()
+    return GetSavedHotkeyText(self, "uiStyleHotKey", UI_STYLE_BINDING)
+end
+
+function ns:ApplyUIStyleBinding()
+    return ApplySavedHotkeyBinding(self, "UIStyleBindingDriver", "WishPetTacticsUIStyleBindingDriver", "uiStyleHotKey", UI_STYLE_BINDING, function()
+        if WishPetTactics_ToggleUIStyle then WishPetTactics_ToggleUIStyle() end
+    end)
+end
+
+function ns:GetMainToggleKeyText()
+    return GetSavedHotkeyText(self, "mainToggleHotKey", MAIN_TOGGLE_BINDING)
+end
+
+function ns:ApplyMainToggleBinding()
+    return ApplySavedHotkeyBinding(self, "MainToggleBindingDriver", "WishPetTacticsMainToggleBindingDriver", "mainToggleHotKey", MAIN_TOGGLE_BINDING, function()
+        if WishPetTactics_ToggleMain then WishPetTactics_ToggleMain() end
+    end)
+end
+
+local function OpenHotkeyCapture(self, mode)
     if InCombatLockdown() then
-        self:PrintError(T("战斗中无法设置切换快捷键"))
+        self:PrintError(T(mode == "MAIN" and "战斗中无法设置打开快捷键" or "战斗中无法设置切换快捷键"))
         return
     end
     if not self.UIStyleKeyCapture then
@@ -719,6 +679,7 @@ function ns:StartUIStyleKeybindCapture()
         title:SetPoint("TOP", 0, -17)
         title:SetText(T("设置界面切换快捷键"))
         Theme:HookLocalizedFontString(title)
+        cap.title = title
         local hint = cap:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         hint:SetPoint("TOP", title, "BOTTOM", 0, -13)
         hint:SetWidth(328)
@@ -733,13 +694,18 @@ function ns:StartUIStyleKeybindCapture()
 
         local function ModifierPrefix()
             local prefix = ""
-            if IsShiftKeyDown() then prefix = prefix .. "SHIFT-" end
-            if IsControlKeyDown() then prefix = prefix .. "CTRL-" end
             if IsAltKeyDown() then prefix = prefix .. "ALT-" end
+            if IsControlKeyDown() then prefix = prefix .. "CTRL-" end
+            if IsShiftKeyDown() then prefix = prefix .. "SHIFT-" end
             return prefix
         end
         local function Finish(key)
-            local ok, message = SaveUIStyleBinding(key)
+            local ok, message
+            if cap.captureMode == "MAIN" then
+                ok, message = SaveSavedHotkeyBinding("mainToggleHotKey", MAIN_TOGGLE_BINDING, key, "ApplyMainToggleBinding")
+            else
+                ok, message = SaveSavedHotkeyBinding("uiStyleHotKey", UI_STYLE_BINDING, key, "ApplyUIStyleBinding")
+            end
             if ok then
                 cap:Hide()
                 if ns.DisplaySettingsPanel and ns.DisplaySettingsPanel:IsShown() then
@@ -769,6 +735,7 @@ function ns:StartUIStyleKeybindCapture()
         self.UIStyleKeyCapture = cap
     end
     local cap = self.UIStyleKeyCapture
+    cap.captureMode = mode
     local activeParent = self.GetActiveUIParent and self:GetActiveUIParent() or UIParent
     if cap:GetParent() ~= activeParent then
         cap:SetParent(activeParent)
@@ -776,8 +743,22 @@ function ns:StartUIStyleKeybindCapture()
         cap:SetFrameLevel(120)
     end
     if self.MatchMainUIScale then self:MatchMainUIScale(cap) end
-    cap.message:SetText(T("当前快捷键") .. ": |cff10b981" .. self:GetUIStyleKeyText() .. "|r")
+    if mode == "MAIN" then
+        cap.title:SetText(T("设置打开主界面快捷键"))
+        cap.message:SetText(T("当前快捷键") .. ": |cff10b981" .. self:GetMainToggleKeyText() .. "|r")
+    else
+        cap.title:SetText(T("设置界面切换快捷键"))
+        cap.message:SetText(T("当前快捷键") .. ": |cff10b981" .. self:GetUIStyleKeyText() .. "|r")
+    end
     cap:Show()
+end
+
+function ns:StartUIStyleKeybindCapture()
+    OpenHotkeyCapture(self, "STYLE")
+end
+
+function ns:StartMainToggleKeybindCapture()
+    OpenHotkeyCapture(self, "MAIN")
 end
 
 function ns:InitMinimalMode(f, header)
@@ -989,10 +970,18 @@ function ns:InitMinimalMode(f, header)
     picker.rows = {}
     for i = 1, PICKER_ROWS do picker.rows[i] = MakePickerRow(picker, i) end
     picker.empty = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    picker.empty:SetPoint("CENTER", 0, -22)
+    picker.empty:SetPoint("CENTER", 0, -10)
     picker.empty:SetWidth(300)
     picker.empty:SetJustifyH("CENTER")
     Theme:HookLocalizedFontString(picker.empty)
+    picker.queueImportBtn = Theme:CreateActionButton(picker, 156, 26, "导入未满级宠物", "import", "一键导入所有未满级宠物到练级队列", "PRIMARY")
+    picker.queueImportBtn:SetPoint("TOP", picker.empty, "BOTTOM", 0, -10)
+    picker.queueImportBtn:SetScript("OnClick", function()
+        if ns.Leveling and ns.Leveling.ImportUnleveledPets then
+            ns.Leveling:ImportUnleveledPets()
+        end
+    end)
+    picker.queueImportBtn:Hide()
     picker.footer = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     picker.footer:SetPoint("BOTTOMLEFT", 10, 12)
     picker.footer:SetWidth(154)

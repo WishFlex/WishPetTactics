@@ -250,19 +250,6 @@ function ns:SetSlotThreshold(team, slotIndex, val)
     end
 end
 
-function ns:IsPetHealthyForThreshold(hp, maxHp, threshold)
-    hp = hp or 0
-    maxHp = (maxHp and maxHp > 0) and maxHp or 100
-    if hp <= 0 then return false end
-    threshold = tonumber(threshold) or 0
-    if threshold <= 0 then return true end
-    if threshold <= 100 then
-        return ((hp / maxHp) * 100) > threshold
-    else
-        return hp > threshold
-    end
-end
-
 function ns:IsPetHealthyForLoadout(hp, maxHp, threshold)
     hp = hp or 0
     maxHp = (maxHp and maxHp > 0) and maxHp or 100
@@ -1161,12 +1148,66 @@ function ns.Leveling:BatchEnqueueByMode(mode)
                 if match then
                     table.insert(ns.db.manualQueueOrder, petID)
                     existing[petID] = true
+                    inQueueSet[petID] = true
                     addedCount = addedCount + 1
                 end
             end
         end
     end
+    if addedCount > 0 then
+        queueResultRevision = queueResultRevision + 1
+    end
     return addedCount
+end
+
+function ns:IsAlwaysShowLevelingQueue()
+    return not (self.db and self.db.settings and self.db.settings.alwaysShowLevelingQueue == false)
+end
+
+function ns:HasUnleveledPetInLevelingSlot()
+    if not self.db then return false end
+    local draft = self.MainFrame and self.MainFrame.compactDraft
+    local team = draft or (self.db.teams and self.db.teams[self.db.selectedTeamIdx])
+    local config = team or (self.db.settings and self.db.settings.standaloneLevelingConfig)
+    if not config then return false end
+    for slot = 1, 3 do
+        if self:IsLevelingSlot(config, slot) then
+            local petID = C_PetJournal and C_PetJournal.GetPetLoadOutInfo and C_PetJournal.GetPetLoadOutInfo(slot)
+            if petID then
+                local _, _, level = C_PetJournal.GetPetInfoByPetID(petID)
+                if level and level < 25 then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+function ns:ShouldShowLevelingQueue()
+    if self:IsAlwaysShowLevelingQueue() then return true end
+    local queueCount = self.Leveling and self.Leveling.GetManualQueueCount and self.Leveling:GetManualQueueCount() or 0
+    if queueCount > 0 then return true end
+    return self:HasUnleveledPetInLevelingSlot()
+end
+
+function ns.Leveling:ImportUnleveledPets()
+    if ns.InvalidatePetAndTeamCache then ns:InvalidatePetAndTeamCache() end
+    self:PruneManualQueue()
+    local added = self:BatchEnqueueByMode("UNLEVELED_ALL")
+    if added > 0 then
+        self:PruneManualQueue()
+        self:RefreshSelectedSlot()
+        if ns.RefreshAllUI then ns:RefreshAllUI() end
+        if ns.ShowUIFeedback then
+            ns:ShowUIFeedback(string.format(ns:ForumText("已导入 %d 只未满级宠物", "已匯入 %d 隻未滿級寵物", "Imported %d under-level pets"), added))
+        end
+    else
+        if ns.ShowUIFeedback then
+            ns:ShowUIFeedback("|cffffb800" .. ns:ForumText("没有未满级宠物", "沒有未滿級寵物", "No under-level pets found") .. "|r")
+        end
+    end
+    return added
 end
 
 -- Health must be checked live before battle; iterate only explicit queue IDs.
@@ -3131,7 +3172,7 @@ local function LoadTargetTeam(routing, route, resetPriority)
     return true
 end
 
-function ns.AutoRouting:EnsurePreparedRouteAndTeam(targetChanged)
+function ns.AutoRouting:EnsurePreparedRouteAndTeam(targetChanged, fromBattleEnd)
     if not ns.db or not ns.db.settings.autoLoadTarget or InCombatLockdown()
         or (C_PetBattles and C_PetBattles.IsInBattle()) then return end
     if IsInRestrictedCombatInstance() then return end
@@ -3141,7 +3182,7 @@ function ns.AutoRouting:EnsurePreparedRouteAndTeam(targetChanged)
             self.prepareAfterEquipPending = true
             C_Timer.After(ns._equippingUntil - GetTime() + 0.05, function()
                 self.prepareAfterEquipPending = nil
-                self:EnsurePreparedRouteAndTeam()
+                self:EnsurePreparedRouteAndTeam(false, fromBattleEnd)
             end)
         end
         return
@@ -3153,6 +3194,13 @@ function ns.AutoRouting:EnsurePreparedRouteAndTeam(targetChanged)
     local npcID, npcName = self:GetUnitNPCID("target")
     local route, rKey = self:FindRouteForTarget(npcID, npcName)
     local hasTargetTeam = route and route.teams and #route.teams > 0
+    if not hasTargetTeam and fromBattleEnd and currentTeam then
+        local lastKey = ns.db.lastActiveRouteKey
+        local lastRoute = lastKey and ns.db.routeMappings and ns.db.routeMappings[lastKey]
+        if lastRoute and IsTeamInRoute(currentTeam, lastRoute) then
+            route, rKey, hasTargetTeam = lastRoute, lastKey, true
+        end
+    end
     if IsInScenario() then
         ns:UpdateDungeonStageBanner(not hasTargetTeam and self:GetScenarioStageMatches() or nil)
     else
@@ -3161,7 +3209,7 @@ function ns.AutoRouting:EnsurePreparedRouteAndTeam(targetChanged)
     end
 
     if not hasTargetTeam then
-        local restore = not ns.temporaryTeamActive and currentTeam == autoLoadedTargetTeam and teamBeforeTarget
+        local restore = not fromBattleEnd and not ns.temporaryTeamActive and currentTeam == autoLoadedTargetTeam and teamBeforeTarget
         autoLoadedTargetTeam, teamBeforeTarget = nil, nil
         if restore and ns.db.teams[ns.db.selectedTeamIdx] ~= restore then
             for index, team in ipairs(ns.db.teams) do
@@ -3213,10 +3261,24 @@ local fallbackCandScratch = {}
 local fallbackVisitedScratch = {}
 
 local function BattleTeamSequence(team, route)
-    if route and route.teams then
-        for index, name in ipairs(route.teams) do
-            if name == team.name then return "|cffffd100" .. index .. "|r" end
+    local function FindIndexInRoute(r)
+        if r and r.teams then
+            for index, name in ipairs(r.teams) do
+                if name == team.name then return index end
+            end
         end
+        return nil
+    end
+
+    local routeIndex = FindIndexInRoute(route)
+    if not routeIndex and ns.db and ns.db.lastActiveRouteKey and ns.db.routeMappings then
+        routeIndex = FindIndexInRoute(ns.db.routeMappings[ns.db.lastActiveRouteKey])
+    end
+    if not routeIndex and team and team.name and ns.FindRouteContainingTeam then
+        routeIndex = FindIndexInRoute(ns:FindRouteContainingTeam(team.name))
+    end
+    if routeIndex then
+        return "|cffffd100" .. routeIndex .. "|r"
     end
     local index = 0
     local group = team.group or "未分组队伍"
@@ -3292,6 +3354,16 @@ function ns.AutoRouting:LoadTeamWithFallbackChain(startTeamName, routeObj, defer
         end
     end
 
+    if not resetPriority and curTeam and fallbackVisitedScratch[curTeam.name] then
+        if self:CanTeamFight(curTeam, true, evaluation) then
+            if self:IsCurrentLoadoutHealthyAndReady(curTeam) then
+                return true
+            end
+            ApplyTeamAndNotify(curTeam, ns.db.selectedTeamIdx, true)
+            return true
+        end
+    end
+
     for i = 1, #fallbackCandScratch do
         local team, tIdx = self:FindTeamByName(fallbackCandScratch[i])
         if team then
@@ -3302,6 +3374,13 @@ function ns.AutoRouting:LoadTeamWithFallbackChain(startTeamName, routeObj, defer
                 ApplyTeamAndNotify(team, tIdx, true)
                 return true
             end
+        end
+    end
+
+    if not resetPriority and curTeam and fallbackVisitedScratch[curTeam.name] then
+        if self:CanTeamFight(curTeam, false, evaluation) then
+            ApplyTeamAndNotify(curTeam, ns.db.selectedTeamIdx, nil)
+            return true
         end
     end
 
@@ -5206,10 +5285,23 @@ local function GetReplacementSlots(previousPetIDs)
     return table.concat(changedSlots, (ns.locale == "zhCN" or ns.locale == "zhTW") and "、" or ", ")
 end
 
-local function GetBattleReportRoute()
+local function GetBattleReportRoute(currentTeam)
     local routing = ns.AutoRouting
     local npcID, npcName = routing:GetUnitNPCID("target")
-    return ns:FindExistingRouteForNPC(npcID, npcName)
+    local route = ns:FindExistingRouteForNPC(npcID, npcName)
+    if route and (not currentTeam or IsTeamInRoute(currentTeam, route)) then
+        return route
+    end
+    local lastKey = ns.db and ns.db.lastActiveRouteKey
+    local lastRoute = lastKey and ns.db.routeMappings and ns.db.routeMappings[lastKey]
+    if lastRoute and (not currentTeam or IsTeamInRoute(currentTeam, lastRoute)) then
+        return lastRoute
+    end
+    if currentTeam and currentTeam.name and ns.FindRouteContainingTeam then
+        local ownerRoute = ns:FindRouteContainingTeam(currentTeam.name)
+        if ownerRoute then return ownerRoute end
+    end
+    return route
 end
 
 local function HasHealthyBattleCandidate(currentTeam, route)
@@ -5237,7 +5329,7 @@ local function ShowBattleEndTeamReport(previousTeam, previousPetIDs)
         local currentHealthy = routing:IsCurrentLoadoutHealthyAndReady(currentTeam)
         local currentStatus = currentHealthy and ns:T("健康") or ns:T("尚未就绪")
         local changedSlots = (currentTeam == previousTeam) and GetReplacementSlots(previousPetIDs) or ""
-        local route = GetBattleReportRoute()
+        local route = GetBattleReportRoute(currentTeam)
         local sequence = BattleTeamSequence(currentTeam, route)
 
         if not currentHealthy and not HasHealthyBattleCandidate(currentTeam, route) then
@@ -5810,6 +5902,7 @@ engineFrame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
 
     elseif event == "PET_BATTLE_OPENING_START" then
         ns._reviveHoldRouteKey = nil
+        autoLoadedTargetTeam, teamBeforeTarget = nil, nil
         if ns.ScriptEngine.resumedBattle then return end
         if ns.DungeonStageBar then ns.DungeonStageBar:Hide() end
         SnapshotBattleStartStats()
@@ -5929,10 +6022,14 @@ engineFrame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
                 ns:InvalidatePetAndTeamCache()
             end
             RecordBattleEndStats()
-            ns.Leveling:RefreshSelectedSlot()
-            ns.AutoRouting:EnsurePreparedRouteAndTeam()
+            ns.AutoRouting:EnsurePreparedRouteAndTeam(false, true)
+            if not (ns._equippingUntil and GetTime() < ns._equippingUntil) then
+                ns.Leveling:RefreshSelectedSlot()
+            end
             if ns.RefreshAllUI then ns:RefreshAllUI() end
-            C_Timer.After(0.55, function()
+            local equipRemain = ns._equippingUntil and (ns._equippingUntil - GetTime()) or 0
+            local reportDelay = math.max(0.6, equipRemain + 0.15)
+            C_Timer.After(reportDelay, function()
                 if reportSerial ~= battleEndReportSerial then return end
                 ns._battleEndReportPending = nil
                 ShowBattleEndTeamReport(previousTeam, previousPetIDs)

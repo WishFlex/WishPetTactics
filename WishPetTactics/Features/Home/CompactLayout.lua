@@ -31,84 +31,13 @@ local HEADER_TEX_ROOT = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Assets\\Textur
 local ACTION_TEX_ROOT = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Assets\\Textures\\Actions\\"
 local STATUS_TEX_ROOT = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Assets\\Textures\\Status\\"
 
+local COMPACT_LINK_OPTS = { mutedColor = MUTED, hoverColor = { 0.95, 0.98, 1 }, lineColor = { CYAN[1], CYAN[2], CYAN[3], 1 } }
 local function MakeLink(parent, label, width, onClick, align, iconPath)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(width, 24)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    local effAlign = align or "LEFT"
-    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    if iconPath then
-        local ic = b:CreateTexture(nil, "ARTWORK")
-        Theme:ConfigureButtonIcon(ic, iconPath)
-        ic:SetAlpha(1)
-        b.icon = ic
-    else
-        b.text:SetPoint("LEFT", 1, 0)
-        b.text:SetPoint("RIGHT", -1, 0)
-    end
-    b.text:SetJustifyH(effAlign)
-    b.text:SetWordWrap(false)
-    b.text:SetText(T(label))
-    b.text:SetTextColor(unpack(MUTED))
-    Theme:HookLocalizedFontString(b.text)
-    b.underline = b:CreateTexture(nil, "ARTWORK")
-    b.underline:SetTexture("Interface\\Buttons\\WHITE8X8")
-    b.underline:SetVertexColor(unpack(CYAN))
-    b.underline:SetHeight(1)
-    local function ShouldHideUnderline()
-        return b._noUnderline or Theme:IsIconOrSymbolOnlyText(b.text:GetText())
-    end
-    local function SyncUnderlineWidth()
-        if b.icon then Theme:LayoutLinkIcon(b, effAlign) end
-        if ShouldHideUnderline() then
-            b.underline:Hide()
-            return
-        end
-        local extW = b.icon and (b.icon:GetWidth() + 4) or 0
-        Theme:AnchorStandardUnderline(b.underline, b, b.text, effAlign, extW)
-    end
-    hooksecurefunc(b.text, "SetText", SyncUnderlineWidth)
-    if b.icon then Theme:RegisterInlineIconMetrics(b, SyncUnderlineWidth)
-    else SyncUnderlineWidth() end
-    b.underline:Hide()
-    b:SetScript("OnEnter", function(self)
-        self.text:SetTextColor(0.95, 0.98, 1)
-        if not ShouldHideUnderline() then
-            SyncUnderlineWidth()
-            self.underline:Show()
-        else
-            self.underline:Hide()
-        end
-    end)
-    b:SetScript("OnLeave", function(self)
-        if self.selected then return end
-        self.text:SetTextColor(unpack(MUTED))
-        self.underline:Hide()
-    end)
-    b:SetScript("OnClick", onClick)
-    function b:SetActive(active)
-        self.selected = active
-        if ShouldHideUnderline() then
-            self.underline:Hide()
-        else
-            SyncUnderlineWidth()
-            self.underline:SetShown(active)
-        end
-        if active then self.text:SetTextColor(0.95, 0.98, 1)
-        else self.text:SetTextColor(unpack(MUTED)) end
-    end
-    return b
+    return Theme:CreateLinkButton(parent, label, width, onClick, align, iconPath, COMPACT_LINK_OPTS)
 end
 
 local function SetLinkTip(button, message)
-    button:HookScript("OnEnter", function(self)
-        local label = message(self)
-        if not label or label == "" then return end
-        ns:ShowCustomTooltip(self, "ANCHOR_TOP", label)
-    end)
-    button:HookScript("OnLeave", function(self)
-        ns:HideCustomTooltip(self)
-    end)
+    Theme:AttachTooltip(button, message, "ANCHOR_TOP")
 end
 
 local function MakeRule(parent, y)
@@ -1486,13 +1415,22 @@ function ns:RefreshCompactLeftPanel()
     if not left or not left:IsShown() or not ns.db then return end
     local queueCount = ns.Leveling:GetManualQueueCount()
     if queueCount > 0 then f.compactQueueUndo = nil end
-    -- Keep the empty queue accessible so its import/filter actions remain usable.
-    left.queueTab:Show()
+    local showQueueTab = ns:ShouldShowLevelingQueue()
+    left.queueTab:SetShown(showQueueTab)
+    if not showQueueTab and left.mode == "QUEUE" then
+        left.mode = "PETS"
+        left.offset = 0
+    end
     if queueCount > 0 and left.lastQueueCount == 0 then
         left.queuePulseAnim:Stop()
         left.queuePulseAnim:Play()
     end
+    local queueChanged = (left.lastQueueCount ~= queueCount) or (left._lastShowQueueTab ~= showQueueTab)
     left.lastQueueCount = queueCount
+    left._lastShowQueueTab = showQueueTab
+    if queueChanged and ns.RefreshActionSidebarLayout then
+        ns:RefreshActionSidebarLayout()
+    end
     left.queueTab.text:SetText(T("练级队列") .. " (" .. queueCount .. ")")
     left.petTab:SetActive(left.mode == "PETS")
     left.teamTab:SetActive(left.mode == "TEAMS")
@@ -1784,11 +1722,13 @@ function ns:RefreshCompactLeftPanel()
     end
 
     left.emptyText:SetShown(#items == 0)
+    local showQueueImport = (left.mode == "QUEUE" and #items == 0 and queueCount == 0)
+    if left.queueImportBtn then left.queueImportBtn:SetShown(showQueueImport) end
     if #items == 0 then
         if isTeamsMode then
             left.emptyText:SetText(T(query == "" and "还没有队伍，点击左下方「新建队伍」开始。" or "没有符合条件的队伍。"))
         elseif left.mode == "QUEUE" then
-            left.emptyText:SetText(T("队列中暂无符合当前筛选条件的宠物。"))
+            left.emptyText:SetText(T(queueCount == 0 and "练级队列为空，可一键导入未满级宠物。" or "队列中暂无符合当前筛选条件的宠物。"))
         else
             left.emptyText:SetText(T("没有符合条件的宠物。"))
         end
@@ -2023,7 +1963,9 @@ function ns:InitHomeView(f, header)
         f.compactQueueUndo = CopyTable(order)
         ns.Leveling:ClearManualQueue()
         ns.Leveling:RefreshSelectedSlot()
-        SetLeftMode("PETS")
+        if not ns:ShouldShowLevelingQueue() then
+            SetLeftMode("PETS")
+        end
         RefreshBoth()
     end, "RIGHT", ACTION_TEX_ROOT .. "clear.tga")
     left.clearLink:SetPoint("TOPRIGHT", -16, -12)
@@ -2214,10 +2156,19 @@ function ns:InitHomeView(f, header)
     left.scrollThumb = scrollThumb
     for i = 1, MAX_VISIBLE do left.rows[i] = MakePetRow(list, i) end
     left.emptyText = left:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    left.emptyText:SetPoint("CENTER", list, "CENTER", 0, 0)
+    left.emptyText:SetPoint("CENTER", list, "CENTER", 0, 12)
     left.emptyText:SetWidth(620)
     left.emptyText:SetJustifyH("CENTER")
     Theme:HookLocalizedFontString(left.emptyText)
+    local queueImportBtn = Theme:CreateActionButton(left, 168, 28, "导入未满级宠物", "import", "一键导入所有未满级宠物到练级队列", "PRIMARY")
+    queueImportBtn:SetPoint("TOP", left.emptyText, "BOTTOM", 0, -14)
+    queueImportBtn:SetScript("OnClick", function()
+        if ns.Leveling and ns.Leveling.ImportUnleveledPets then
+            ns.Leveling:ImportUnleveledPets()
+        end
+    end)
+    queueImportBtn:Hide()
+    left.queueImportBtn = queueImportBtn
     left.footer = left:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     left.footer:SetPoint("BOTTOMRIGHT", -16, 14)
     left.footer:SetWidth(660)

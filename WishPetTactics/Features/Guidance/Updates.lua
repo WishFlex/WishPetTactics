@@ -2,8 +2,18 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.19"
+local UPDATE_VERSION = "6.2.20"
 local entries = {
+    {
+        title = {"快捷键、练级队列与对战 HUD 优化", "快捷鍵、練級佇列與對戰 HUD 最佳化", "Hotkeys, leveling queue & battle HUD improvements"},
+        detail = {"新增打开主界面快捷键（支持组合键）；练级队列支持常驻开关及空队列一键导入未满级宠物；经验槽不再因拖入满级宠物自动关闭；修复对战 1–6 快捷键、换宠按 1–3 切换、未学会技能隐藏及待命/换宠按键高亮。", "新增開啟主介面快捷鍵（支援組合鍵）；練級佇列支援常駐開關及空佇列一鍵匯入未滿級寵物；經驗欄位不再因拖入滿級寵物自動關閉；修復對戰 1–6 快捷鍵、換寵按 1–3 切換、未學會技能隱藏及待命/換寵按鍵高亮。", "Added main window toggle hotkey (with modifiers), always-show leveling queue setting with one-click empty-queue import, manual-only leveling slot toggle, and battle HUD fixes for 1–6 keys, 1–3 pet swap, unlearned ability hiding, and Pass/Swap selection highlights."},
+    },
+    {
+        title = {"交互体验与换队播报修复", "互動體驗與換隊播報修復", "UI interactions & team switch report fixes"},
+        detail = {"修复战术备注关闭后界面卡死；统一编辑/新建队伍弹窗并按队伍/脚本大类整理右键菜单；目标框体打开脚本不再关闭目标窗；按住 Shift 连续划过宠物实时切换 3D 详情；修复战后换队编号错位与反复横跳。", "修復戰術備註關閉後介面卡死；統一編輯/新建隊伍彈窗並依隊伍/腳本大類整理右鍵選單；目標框體開啟腳本不再關閉目標視窗；按住 Shift 連續劃過寵物即時切換 3D 詳情；修復戰後換隊編號錯位與反覆切換。", "Fixed UI freeze after closing strategy notes, unified team editor/creator popups, grouped context menus by team/script, kept the target hub open when editing scripts, enabled continuous Shift-hover 3D card switching, and fixed post-battle team sequence and bounce-back reports."},
+    },
+}
+local history = {
     {
         title = {"修复切目标经验槽错位与误填同目标宠物", "修復切目標經驗欄位錯位與誤填同目標寵物", "Fixed target-switch leveling slot drift & route pet reuse"},
         detail = {"修复从同目标 1 队顺延至 2 队后，切换未绑定目标误恢复 1 队导致经验槽位置错乱的问题；经验槽与随机槽补位时排除该目标所有候选队伍的宠物，不再借用 1 队宠物。", "修復從同目標 1 隊順延至 2 隊後，切換未綁定目標誤恢復 1 隊導致經驗欄位位置錯亂的問題；經驗欄位與隨機欄位補位時排除該目標所有候選隊伍的寵物，不再借用 1 隊寵物。", "Fixed switching to unbound targets reverting a fallback Team 2 back to Team 1 (causing leveling slot mismatch); leveling and random slot fillers now exclude pets belonging to all teams bound to the same target."},
@@ -12,8 +22,6 @@ local entries = {
         title = {"修复经验槽与多队伍装载", "修復經驗欄位與多隊伍載入", "Fixed leveling slots and multi-team loading"},
         detail = {"空队列的经验槽复用同一套选宠结果，避免判断与装队不一致；复活后按实时血量选宠，装队期间抑制重复自动加载。", "空佇列的經驗欄位沿用同一套選寵結果，避免判斷與載入不一致；復活後依即時血量選寵，載入期間抑制重複自動載入。", "Empty-queue leveling slots reuse their evaluated pet choices. Revived pets use live health, and automatic reloads wait while pets are being equipped."},
     },
-}
-local history = {
     {
         title = {"修复队伍耗尽后反复装队", "修復隊伍耗盡後反覆載入", "Fixed repeated loading of unavailable teams"},
         detail = {"经验宠全部死亡或所有候选队伍不可用时，停止强制装入第一个队伍并误报加载成功；仍按顺序选择后续可用队伍。", "經驗寵全部死亡或所有候選隊伍無法使用時，停止強制載入第一個隊伍並誤報載入成功；仍依序選擇後續可用隊伍。", "When all leveling pets are dead or no candidate team is usable, loading returns failure instead of forcing the first team. Later usable teams are still selected in order."},

@@ -1,5 +1,8 @@
 <Bindings>
-    <Binding name="WISHPETTACTICS_TOGGLE_TARGETS" category="ADDONS" header="WISHPETTACTICS">
+    <Binding name="WISHPETTACTICS_TOGGLE_MAIN" category="ADDONS" header="WISHPETTACTICS">
+        WishPetTactics_ToggleMain()
+    </Binding>
+    <Binding name="WISHPETTACTICS_TOGGLE_TARGETS" category="ADDONS">
         WishPetTactics_ToggleTargets()
     </Binding>
     <Binding name="WISHPETTACTICS_TOGGLE_UI_STYLE" category="ADDONS">

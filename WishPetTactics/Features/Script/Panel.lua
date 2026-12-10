@@ -574,6 +574,10 @@ function ns:CreateScriptWorkspaceModal()
 
     m:HookScript("OnHide", function()
         if ns.AutoCompletePopup then ns.AutoCompletePopup:Hide() end
+        if ns.RoutingModal and ns.RoutingModal:IsShown() then
+            if ns.BringModalToFront then ns:BringModalToFront(ns.RoutingModal) end
+            if ns.RoutingModal.Refresh then ns.RoutingModal:Refresh() end
+        end
     end)
 
     m:Hide()
@@ -1175,7 +1179,7 @@ function ns:CreateScriptWorkspaceModal()
     return m
 end
 
-function ns:ToggleScriptWorkspace(forceShow)
+function ns:ToggleScriptWorkspace(forceShow, keepRoutingOpen)
     if forceShow == false then
         if ns.ScriptWorkspaceModal and ns.ScriptWorkspaceModal:IsShown() then
             if ns.ScriptEditBox then ns.ScriptEditBox:ClearFocus() end
@@ -1186,7 +1190,7 @@ function ns:ToggleScriptWorkspace(forceShow)
     end
 
     local m = self:CreateScriptWorkspaceModal()
-    if ns.RoutingModal and ns.RoutingModal:IsShown() then
+    if not keepRoutingOpen and ns.RoutingModal and ns.RoutingModal:IsShown() then
         ns.RoutingModal:Hide()
     end
     local inBattle = C_PetBattles and C_PetBattles.IsInBattle()

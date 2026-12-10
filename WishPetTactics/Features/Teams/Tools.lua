@@ -156,7 +156,7 @@ function ns:ShowTeamNotes(team)
         frame.save = save
         frame.new = new
         frame.edit = edit
-        frame:SetScript("OnHide", function()
+        frame:HookScript("OnHide", function()
             text:ClearFocus()
             frame.team = nil
         end)

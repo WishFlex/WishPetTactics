@@ -7,6 +7,7 @@ local HUD_ACTIVE_ENEMY_WIDTH = 484
 -- Keep room for the in-HUD scale rail beside the 720px battle content.
 
 ns.usedAllyAbilitySlot = nil
+ns.usedAllyAction = nil
 
 local COOLDOWN_BORDER_COLOR = { 0.90, 0.22, 0.22, 1 }
 local SELECTED_BORDER_COLOR = { 0.00, 0.95, 1.00, 1 }
@@ -65,11 +66,23 @@ local function RecordPendingChargeAbility(abIdx)
     end
 end
 
--- 监听我方施放技能动作：记录本回合使用的技能槽位 (1 / 2 / 3)
+local function IsAllyAbilityLearned(abIdx)
+    if not (C_PetBattles and C_PetBattles.IsInBattle() and abIdx and abIdx >= 1 and abIdx <= 3) then
+        return false
+    end
+    local ally = (Enum and Enum.BattlePetOwner and Enum.BattlePetOwner.Ally) or LE_BATTLE_PET_ALLY or 1
+    local activeSlot = C_PetBattles.GetActivePet(ally)
+    if not activeSlot or activeSlot < 1 then return false end
+    local abID = C_PetBattles.GetAbilityInfo(ally, activeSlot, abIdx)
+    return abID ~= nil and abID > 0
+end
+
+-- 监听我方施放技能/换宠/陷阱/待命动作：记录本回合已选动作，提供即时高亮反馈
 if C_PetBattles and C_PetBattles.UseAbility and not ns._useAbilityHooked then
     ns._useAbilityHooked = true
     hooksecurefunc(C_PetBattles, "UseAbility", function(abIdx)
-        if abIdx and abIdx >= 1 and abIdx <= 3 then
+        if IsAllyAbilityLearned(abIdx) then
+            ns.usedAllyAction = "ABILITY"
             ns.usedAllyAbilitySlot = abIdx
             RecordPendingChargeAbility(abIdx)
             if ns.UpdateBattleHUD then
@@ -77,6 +90,34 @@ if C_PetBattles and C_PetBattles.UseAbility and not ns._useAbilityHooked then
             end
         end
     end)
+    if C_PetBattles.SkipTurn then
+        hooksecurefunc(C_PetBattles, "SkipTurn", function()
+            if C_PetBattles.IsInBattle() then
+                ns.usedAllyAction = "PASS"
+                ns.usedAllyAbilitySlot = nil
+                if ns.UpdateBattleHUD then ns:UpdateBattleHUD() end
+            end
+        end)
+    end
+    if C_PetBattles.UseTrap then
+        hooksecurefunc(C_PetBattles, "UseTrap", function()
+            if C_PetBattles.IsInBattle() then
+                ns.usedAllyAction = "TRAP"
+                ns.usedAllyAbilitySlot = nil
+                if ns.UpdateBattleHUD then ns:UpdateBattleHUD() end
+            end
+        end)
+    end
+    if C_PetBattles.ChangePet then
+        hooksecurefunc(C_PetBattles, "ChangePet", function(slot)
+            if C_PetBattles.IsInBattle() and slot and slot >= 1 and slot <= 3 then
+                ns.usedAllyAction = "SWAP"
+                ns.usedAllyAbilitySlot = nil
+                if ns.BattleHUD then ns.BattleHUD.manualSwapOpen = false end
+                if ns.UpdateBattleHUD then ns:UpdateBattleHUD() end
+            end
+        end)
+    end
 end
 
 -- ==================== 0. 技能重击(+50%) / 轻击(-33%) 克制计算与角标渲染器 ====================
@@ -152,12 +193,13 @@ function ns:FormatHotKeyDisplay(keyStr)
     return disp
 end
 
-local function BindOverrideKeyPair(driverBtn, hk, bindingName, btnName, clickBtn)
-    if not GetBindingKey then return end
-    local k1, k2 = GetBindingKey(bindingName)
-    for idx = 1, 2 do
-        local key = idx == 1 and k1 or k2
-        if key and key ~= "" and key ~= hk then
+local function BindOverrideKeyPair(driverBtn, hk, bindingName, btnName, clickBtn, usedKeys, fallbackKey)
+    local k1, k2 = GetBindingKey and GetBindingKey(bindingName)
+    local keys = { k1, k2, fallbackKey }
+    for idx = 1, 3 do
+        local key = keys[idx]
+        if key and key ~= "" and key ~= hk and not (usedKeys and usedKeys[key]) then
+            if usedKeys then usedKeys[key] = true end
             if clickBtn and SetOverrideBindingClick then
                 SetOverrideBindingClick(driverBtn, true, key, btnName)
             elseif SetOverrideBinding then
@@ -178,12 +220,24 @@ function ns:ApplyBattleHotKeyBinding()
     ClearOverrideBindings(ns.BattleHUD.driverBtn)
     if ns.BattleHUD:IsShown()
         and not (ns.ScriptEditBox and ns.ScriptEditBox:HasFocus()) then
+        local usedKeys = {}
         local hk = self:GetBattleHotKey()
         if hk and hk ~= "" then
+            usedKeys[hk] = true
             SetOverrideBindingClick(ns.BattleHUD.driverBtn, true, hk, "WishPetTacticsBattleDriverBtn")
         end
-        BindOverrideKeyPair(ns.BattleHUD.driverBtn, hk, "WISHPETTACTICS_TOGGLE_UI_STYLE", "WishPetTacticsBattleStyleToggleBtn", ns.BattleHUD.styleToggleBtn)
-        BindOverrideKeyPair(ns.BattleHUD.driverBtn, hk, "WISHPETTACTICS_TOGGLE_TARGETS", "WishPetTacticsBattleTargetToggleBtn", ns.BattleHUD.targetToggleBtn)
+        local settings = ns.db and ns.db.settings
+        BindOverrideKeyPair(ns.BattleHUD.driverBtn, hk, "WISHPETTACTICS_TOGGLE_MAIN", "WishPetTacticsBattleMainToggleBtn", ns.BattleHUD.mainToggleBtn, usedKeys, settings and settings.mainToggleHotKey)
+        BindOverrideKeyPair(ns.BattleHUD.driverBtn, hk, "WISHPETTACTICS_TOGGLE_UI_STYLE", "WishPetTacticsBattleStyleToggleBtn", ns.BattleHUD.styleToggleBtn, usedKeys, settings and settings.uiStyleHotKey)
+        BindOverrideKeyPair(ns.BattleHUD.driverBtn, hk, "WISHPETTACTICS_TOGGLE_TARGETS", "WishPetTacticsBattleTargetToggleBtn", ns.BattleHUD.targetToggleBtn, usedKeys)
+        if ns.BattleHUD.actionKeyBtns and SetOverrideBindingClick then
+            for i = 1, 6 do
+                local key = tostring(i)
+                if not usedKeys[key] and ns.BattleHUD.actionKeyBtns[i] then
+                    SetOverrideBindingClick(ns.BattleHUD.driverBtn, true, key, "WishPetTacticsBattleActionKeyBtn" .. i)
+                end
+            end
+        end
     end
     local hkDisp = self:FormatHotKeyDisplay()
     if ns.RoutingModal and ns.RoutingModal.hotkeyBtn then
@@ -987,7 +1041,7 @@ function ns:CreateBattleHUD()
         local btn = CreateBattleIconBtn(combatRow, 42, 17, tostring(abIdx), true)
         btn:SetPoint("LEFT", (abIdx - 1) * 45, 0)
         btn:SetScript("OnClick", function()
-            if C_PetBattles and C_PetBattles.IsInBattle() then
+            if IsAllyAbilityLearned(abIdx) then
                 ns.usedAllyAbilitySlot = abIdx
                 C_PetBattles.UseAbility(abIdx)
             end
@@ -1160,6 +1214,77 @@ function ns:CreateBattleHUD()
     driverBtn:SetScript("OnClick", function() ns.ScriptEngine:ExecuteStep() end)
     hud.driverBtn = driverBtn
 
+    hud.actionKeyBtns = {}
+    for keyIdx = 1, 6 do
+        local keyBtn = CreateFrame("Button", "WishPetTacticsBattleActionKeyBtn" .. keyIdx, UIParent)
+        keyBtn:SetSize(1, 1)
+        keyBtn:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", -10, -10)
+        keyBtn:SetFrameStrata("HIGH")
+        keyBtn:SetAlpha(0)
+        keyBtn:EnableMouse(false)
+        keyBtn:Show()
+        keyBtn:SetScript("OnClick", function()
+            if not (C_PetBattles and C_PetBattles.IsInBattle()) then return end
+            local ally = (Enum and Enum.BattlePetOwner and Enum.BattlePetOwner.Ally) or 1
+            local psf = PetBattleFrame and PetBattleFrame.BottomFrame and PetBattleFrame.BottomFrame.PetSelectionFrame
+            local swapOpen = (hud.manualSwapOpen == true) or (psf and psf:IsShown())
+            if keyIdx <= 3 then
+                if swapOpen then
+                    local numPets = C_PetBattles.GetNumPets(ally) or 0
+                    if keyIdx > numPets then return end
+                    local activeSlot = C_PetBattles.GetActivePet(ally)
+                    local mustSwap = (activeSlot and (C_PetBattles.GetHealth(ally, activeSlot) or 0) <= 0)
+                        or (C_PetBattles.ShouldShowPetSelect and C_PetBattles.ShouldShowPetSelect())
+                    if keyIdx == activeSlot and not mustSwap then
+                        hud.manualSwapOpen = false
+                        ns:UpdateBattleHUDNow()
+                        return
+                    end
+                    if C_PetBattles.CanPetSwapIn and C_PetBattles.CanPetSwapIn(keyIdx) then
+                        hud.manualSwapOpen = false
+                        C_PetBattles.ChangePet(keyIdx)
+                        ns:UpdateBattleHUDNow()
+                    end
+                else
+                    if IsAllyAbilityLearned(keyIdx) then
+                        ns.usedAllyAbilitySlot = keyIdx
+                        C_PetBattles.UseAbility(keyIdx)
+                    end
+                end
+            elseif keyIdx == 4 then
+                local activeSlot = C_PetBattles.GetActivePet(ally)
+                local mustSwap = (activeSlot and (C_PetBattles.GetHealth(ally, activeSlot) or 0) <= 0)
+                    or (C_PetBattles.ShouldShowPetSelect and C_PetBattles.ShouldShowPetSelect())
+                if not mustSwap then
+                    hud.manualSwapOpen = not hud.manualSwapOpen
+                    ns:UpdateBattleHUDNow()
+                end
+            elseif keyIdx == 5 then
+                if C_PetBattles.IsTrapAvailable and C_PetBattles.IsTrapAvailable() then
+                    C_PetBattles.UseTrap()
+                end
+            elseif keyIdx == 6 then
+                if C_PetBattles.IsSkipAvailable and C_PetBattles.IsSkipAvailable() then
+                    C_PetBattles.SkipTurn()
+                end
+            end
+        end)
+        hud.actionKeyBtns[keyIdx] = keyBtn
+    end
+
+    local mainToggleBtn = CreateFrame("Button", "WishPetTacticsBattleMainToggleBtn", UIParent)
+    mainToggleBtn:SetSize(1, 1)
+    mainToggleBtn:SetFrameStrata("HIGH")
+    mainToggleBtn:SetAlpha(0)
+    mainToggleBtn:EnableMouse(false)
+    mainToggleBtn:Show()
+    mainToggleBtn:RegisterForClicks("AnyUp", "AnyDown")
+    mainToggleBtn:SetScript("OnClick", function(_, _, down)
+        if down == true then return end
+        if WishPetTactics_ToggleMain then WishPetTactics_ToggleMain() end
+    end)
+    hud.mainToggleBtn = mainToggleBtn
+
     local styleToggleBtn = CreateFrame("Button", "WishPetTacticsBattleStyleToggleBtn", UIParent)
     styleToggleBtn:SetSize(1, 1)
     styleToggleBtn:SetFrameStrata("HIGH")
@@ -1238,6 +1363,7 @@ function ns:ShowBattleHUD(show)
             self:SyncMainFrameBattleParent()
         end
         ns.usedAllyAbilitySlot = nil
+        ns.usedAllyAction = nil
         self:SuppressBlizzardBottomFrame()
         hud.manualSwapOpen = false
         self:AnchorBattleHUDToBottomFrame()
@@ -1261,6 +1387,7 @@ function ns:ShowBattleHUD(show)
     else
         self:RestoreBlizzardBottomFrame()
         ns.usedAllyAbilitySlot = nil
+        ns.usedAllyAction = nil
         if not InCombatLockdown() then ClearOverrideBindings(hud.driverBtn) end
         if ns.ScriptWorkspaceModal and ns.ScriptWorkspaceModal:GetParent() == PetBattleFrame then
             if ns.ScriptEditBox then ns.ScriptEditBox:ClearFocus() end
@@ -1292,11 +1419,6 @@ function ns:ShowBattleHUD(show)
         hud.monitorPanel:Hide()
         hud:Hide()
     end
-end
-
-function ns:ShowEnemySkillHUD() end
-function ns:UpdateEnemySkillHUD()
-    if ns.UpdateBattleHUD then ns:UpdateBattleHUD() end
 end
 
 -- 构建单行角色升级监控（满级人物直接返回 nil 不显示）
@@ -1352,18 +1474,43 @@ function ns:RefreshAllyCombatControls(hud)
 
     local _, loadoutAb1, loadoutAb2, loadoutAb3 = C_PetJournal.GetPetLoadOutInfo(activeSlot)
 
+    local selectedAction = ns.usedAllyAction
     local selectedAbSlot = ns.usedAllyAbilitySlot
+    if not selectedAction and selectedAbSlot then
+        selectedAction = "ABILITY"
+    end
     if C_PetBattles.GetSelectedAction then
         local actionType, actionIndex = C_PetBattles.GetSelectedAction()
         local abilityActionEnum = (Enum and Enum.BattlePetAction and Enum.BattlePetAction.Ability) or LE_BATTLE_PET_ACTION_ABILITY or 2
+        local switchActionEnum = (Enum and Enum.BattlePetAction and Enum.BattlePetAction.SwitchPet) or LE_BATTLE_PET_ACTION_SWITCH_PET or 3
+        local trapActionEnum = (Enum and Enum.BattlePetAction and Enum.BattlePetAction.Trap) or LE_BATTLE_PET_ACTION_TRAP or 4
+        local skipActionEnum = (Enum and Enum.BattlePetAction and Enum.BattlePetAction.Skip) or LE_BATTLE_PET_ACTION_SKIP or 5
         if actionType == abilityActionEnum and actionIndex and actionIndex >= 1 and actionIndex <= 3 then
+            selectedAction = "ABILITY"
             selectedAbSlot = actionIndex
+            ns.usedAllyAction = "ABILITY"
             ns.usedAllyAbilitySlot = actionIndex
             if ns.pendingChargeSlot ~= actionIndex then
                 RecordPendingChargeAbility(actionIndex)
             end
+        elseif actionType == switchActionEnum then
+            selectedAction = "SWAP"
+            selectedAbSlot = nil
+            ns.usedAllyAction = "SWAP"
+            ns.usedAllyAbilitySlot = nil
+        elseif actionType == trapActionEnum then
+            selectedAction = "TRAP"
+            selectedAbSlot = nil
+            ns.usedAllyAction = "TRAP"
+            ns.usedAllyAbilitySlot = nil
+        elseif actionType == skipActionEnum then
+            selectedAction = "PASS"
+            selectedAbSlot = nil
+            ns.usedAllyAction = "PASS"
+            ns.usedAllyAbilitySlot = nil
         end
     end
+    local hasSelectedAction = (selectedAction ~= nil)
 
     if ns.activeChargeSlot then
         if ns.activeChargePetSlot ~= activeSlot or activeHP <= 0 or (ns.activeChargeTurns or 0) <= 0 then
@@ -1383,11 +1530,11 @@ function ns:RefreshAllyCombatControls(hud)
 
     for abIdx = 1, 3 do
         local btn = hud.allyAbBtns[abIdx]
-        local fallbackID
-        if abIdx == 1 then fallbackID = loadoutAb1
-        elseif abIdx == 2 then fallbackID = loadoutAb2
-        else fallbackID = loadoutAb3 end
-        local abID, finalIcon, abPetType, noHints = ResolveHUDAbility(ally, activeSlot, abIdx, fallbackID)
+        local learnedID = C_PetBattles.GetAbilityInfo(ally, activeSlot, abIdx)
+        local abID, finalIcon, abPetType, noHints
+        if learnedID and learnedID > 0 then
+            abID, finalIcon, abPetType, noHints = ResolveHUDAbility(ally, activeSlot, abIdx, nil)
+        end
 
         if abID then
             btn:Show()
@@ -1412,11 +1559,11 @@ function ns:RefreshAllyCombatControls(hud)
             local isUsable, currentCD, currentLockdown = C_PetBattles.GetAbilityState(ally, activeSlot, abIdx)
             local remainTurns = math.max(tonumber(currentCD) or 0, tonumber(currentLockdown) or 0)
             local isChargingRelease = (ns.activeChargeSlot == abIdx and ns.activeChargePetSlot == activeSlot and (ns.activeChargeTurns or 0) > 0)
-            local lockedByChannel = (ns.activeChargeSlot and ns.activeChargeSlot ~= abIdx) or ((isUsable == false) and remainTurns <= 0 and not isChargingRelease)
+            local lockedByChannel = (ns.activeChargeSlot and ns.activeChargeSlot ~= abIdx) or ((isUsable ~= true) and remainTurns <= 0 and not isChargingRelease)
             local borderCol = Theme.Colors.border
 
-            if selectedAbSlot and selectedAbSlot >= 1 and selectedAbSlot <= 3 then
-                if abIdx == selectedAbSlot then
+            if hasSelectedAction then
+                if selectedAction == "ABILITY" and abIdx == selectedAbSlot then
                     btn.icon:SetDesaturated(false)
                     btn.icon:SetVertexColor(1, 1, 1)
                     btn.cdMask:Hide()
@@ -1471,7 +1618,7 @@ function ns:RefreshAllyCombatControls(hud)
             end
 
             btn._normalBorder = borderCol
-            if not btn:IsMouseOver() then
+            if (selectedAction == "ABILITY" and abIdx == selectedAbSlot) or not btn:IsMouseOver() then
                 btn:SetBackdropBorderColor(unpack(borderCol))
             end
         else
@@ -1481,29 +1628,102 @@ function ns:RefreshAllyCombatControls(hud)
         end
     end
 
+    local mustSwap = (activeHP <= 0) or (C_PetBattles.ShouldShowPetSelect and C_PetBattles.ShouldShowPetSelect())
+    if mustSwap then
+        hud.manualSwapOpen = false
+    end
+
+    local swapBtn = hud.utilBtns.SWAP
+    if swapBtn then
+        local isSwapSelected = (selectedAction == "SWAP")
+        local isSwapOpen = (not hasSelectedAction) and (mustSwap or hud.manualSwapOpen == true)
+        local canSwap = mustSwap or (not C_PetBattles.CanActivePetSwapOut) or C_PetBattles.CanActivePetSwapOut()
+        local sBorder = Theme.Colors.border
+        if isSwapSelected or isSwapOpen then
+            swapBtn.icon:SetDesaturated(false)
+            swapBtn.icon:SetVertexColor(1, 1, 1)
+            swapBtn.cdMask:Hide()
+            swapBtn.bottomLbl:SetText("|cff00f2ff" .. ns:T("换宠") .. "|r")
+            sBorder = SELECTED_BORDER_COLOR
+        elseif hasSelectedAction then
+            swapBtn.icon:SetDesaturated(true)
+            swapBtn.icon:SetVertexColor(0.40, 0.40, 0.40)
+            swapBtn.cdMask:Show()
+            swapBtn.bottomLbl:SetText(ns:T("换宠"))
+        elseif not canSwap then
+            swapBtn.icon:SetDesaturated(true)
+            swapBtn.icon:SetVertexColor(0.50, 0.50, 0.50)
+            swapBtn.cdMask:Show()
+            swapBtn.bottomLbl:SetText(ns:T("换宠"))
+        else
+            swapBtn.icon:SetDesaturated(false)
+            swapBtn.icon:SetVertexColor(1, 1, 1)
+            swapBtn.cdMask:Hide()
+            swapBtn.bottomLbl:SetText(ns:T("换宠"))
+        end
+        swapBtn._normalBorder = sBorder
+        if isSwapSelected or isSwapOpen or not swapBtn:IsMouseOver() then
+            swapBtn:SetBackdropBorderColor(unpack(sBorder))
+        end
+    end
+
     local trapBtn = hud.utilBtns.TRAP
     if trapBtn then
+        local isTrapSelected = (selectedAction == "TRAP")
         local trapOk = C_PetBattles.IsTrapAvailable and C_PetBattles.IsTrapAvailable()
-        trapBtn.icon:SetDesaturated(not trapOk)
-        trapBtn.cdMask:SetShown(not trapOk)
-        local tBorder = trapOk and Theme.Colors.borderGreen or Theme.Colors.border
+        local tBorder = Theme.Colors.border
+        if isTrapSelected then
+            trapBtn.icon:SetDesaturated(false)
+            trapBtn.icon:SetVertexColor(1, 1, 1)
+            trapBtn.cdMask:Hide()
+            trapBtn.bottomLbl:SetText("|cff00f2ff" .. ns:T("陷阱") .. "|r")
+            tBorder = SELECTED_BORDER_COLOR
+        elseif hasSelectedAction then
+            trapBtn.icon:SetDesaturated(true)
+            trapBtn.icon:SetVertexColor(0.40, 0.40, 0.40)
+            trapBtn.cdMask:Show()
+            trapBtn.bottomLbl:SetText(ns:T("陷阱"))
+        else
+            trapBtn.icon:SetDesaturated(not trapOk)
+            trapBtn.icon:SetVertexColor(trapOk and 1 or 0.55, trapOk and 1 or 0.55, trapOk and 1 or 0.55)
+            trapBtn.cdMask:SetShown(not trapOk)
+            trapBtn.bottomLbl:SetText(ns:T("陷阱"))
+            tBorder = trapOk and Theme.Colors.borderGreen or Theme.Colors.border
+        end
         trapBtn._normalBorder = tBorder
-        if not trapBtn:IsMouseOver() then
+        if isTrapSelected or not trapBtn:IsMouseOver() then
             trapBtn:SetBackdropBorderColor(unpack(tBorder))
         end
     end
 
     local passBtn = hud.utilBtns.PASS
     if passBtn then
+        local isPassSelected = (selectedAction == "PASS")
         local passOk = C_PetBattles.IsSkipAvailable and C_PetBattles.IsSkipAvailable()
-        passBtn.icon:SetDesaturated(not passOk)
-        passBtn.cdMask:SetShown(not passOk)
+        local pBorder = Theme.Colors.border
+        if isPassSelected then
+            passBtn.icon:SetDesaturated(false)
+            passBtn.icon:SetVertexColor(1, 1, 1)
+            passBtn.cdMask:Hide()
+            passBtn.bottomLbl:SetText("|cff00f2ff" .. ns:T("待命") .. "|r")
+            pBorder = SELECTED_BORDER_COLOR
+        elseif hasSelectedAction then
+            passBtn.icon:SetDesaturated(true)
+            passBtn.icon:SetVertexColor(0.40, 0.40, 0.40)
+            passBtn.cdMask:Show()
+            passBtn.bottomLbl:SetText(ns:T("待命"))
+        else
+            passBtn.icon:SetDesaturated(not passOk)
+            passBtn.icon:SetVertexColor(passOk and 1 or 0.55, passOk and 1 or 0.55, passOk and 1 or 0.55)
+            passBtn.cdMask:SetShown(not passOk)
+            passBtn.bottomLbl:SetText(ns:T("待命"))
+        end
+        passBtn._normalBorder = pBorder
+        if isPassSelected or not passBtn:IsMouseOver() then
+            passBtn:SetBackdropBorderColor(unpack(pBorder))
+        end
     end
 
-    local mustSwap = (activeHP <= 0) or (C_PetBattles.ShouldShowPetSelect and C_PetBattles.ShouldShowPetSelect())
-    if mustSwap then
-        hud.manualSwapOpen = false
-    end
     local psf = PetBattleFrame and PetBattleFrame.BottomFrame and PetBattleFrame.BottomFrame.PetSelectionFrame
     if psf then
         PrepareNativePetSelectionFrame()
@@ -1681,12 +1901,14 @@ hudEventWatcher:SetScript("OnEvent", function(_, event, arg1)
         ns:ApplyBattleHotKeyBinding()
     elseif event == "PET_BATTLE_CLOSE" then
         ns.usedAllyAbilitySlot = nil
+        ns.usedAllyAction = nil
         ns._lastRoundCompleteAt = nil
         ns._lastChargeCheckKey = nil
         ns.pendingChargeSlot, ns.pendingChargePetSlot, ns.pendingChargeTurns = nil, nil, 0
         ns.activeChargeSlot, ns.activeChargePetSlot, ns.activeChargeTurns = nil, nil, 0
     elseif event == "PET_BATTLE_OPENING_DONE" then
         ns.usedAllyAbilitySlot = nil
+        ns.usedAllyAction = nil
         ns._lastRoundCompleteAt = nil
         ns._lastChargeCheckKey = nil
         ns.pendingChargeSlot, ns.pendingChargePetSlot, ns.pendingChargeTurns = nil, nil, 0
@@ -1696,6 +1918,7 @@ hudEventWatcher:SetScript("OnEvent", function(_, event, arg1)
         ns:UpdateBattleHUD()
     elseif event == "PET_BATTLE_OPENING_START" then
         ns.usedAllyAbilitySlot = nil
+        ns.usedAllyAction = nil
         ns._lastRoundCompleteAt = nil
         ns._lastChargeCheckKey = nil
         ns.pendingChargeSlot, ns.pendingChargePetSlot, ns.pendingChargeTurns = nil, nil, 0
@@ -1706,6 +1929,7 @@ hudEventWatcher:SetScript("OnEvent", function(_, event, arg1)
         local curAllySlot = C_PetBattles and C_PetBattles.GetActivePet and C_PetBattles.GetActivePet(ally)
         if arg1 == ally or (ns.pendingChargePetSlot and curAllySlot ~= ns.pendingChargePetSlot) or (ns.activeChargePetSlot and curAllySlot ~= ns.activeChargePetSlot) then
             ns.usedAllyAbilitySlot = nil
+            ns.usedAllyAction = nil
             ns._lastChargeCheckKey = nil
             ns.pendingChargeSlot, ns.pendingChargePetSlot, ns.pendingChargeTurns = nil, nil, 0
             ns.activeChargeSlot, ns.activeChargePetSlot, ns.activeChargeTurns = nil, nil, 0
@@ -1719,6 +1943,7 @@ hudEventWatcher:SetScript("OnEvent", function(_, event, arg1)
         end
         ns._lastRoundCompleteAt = now
         ns.usedAllyAbilitySlot = nil
+        ns.usedAllyAction = nil
         ns._lastChargeCheckKey = nil
         if ns.pendingChargeSlot then
             ns.activeChargeSlot = ns.pendingChargeSlot

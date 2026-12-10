@@ -324,9 +324,6 @@ function ns:DropPetIntoSlot(slotIndex, explicitPetID, fromQueue, suppressFeedbac
 
     if fromQueue then
         self:SetLevelingSlot(team, slotIndex, true)
-    elseif oldLevelingSlot == slotIndex then
-        self:SetLevelingSlot(team, slotIndex, false)
-        if team.levelingFallbacks then team.levelingFallbacks[slotIndex] = nil end
     end
     if team and team.randomSlots then team.randomSlots[slotIndex] = nil end
     self:MarkHomeSlotChanged(slotIndex)
@@ -418,7 +415,7 @@ function ns:ToggleDisplaySettings(button)
     if not ns.DisplaySettingsPanel then
         local panel = CreateFrame("Frame", "WishPetTacticsDisplaySettingsPanel", ns.MainFrame, "BackdropTemplate")
         panel:Hide()
-        panel:SetSize(276, 306)
+        panel:SetSize(276, 370)
         panel:SetFrameStrata("FULLSCREEN_DIALOG")
         panel:SetClampedToScreen(true)
         panel:EnableMouse(true)
@@ -502,9 +499,23 @@ function ns:ToggleDisplaySettings(button)
             panel:Refresh()
         end)
 
-        -- 第 4 行：界面切换快捷键
+        -- 第 4 行：打开主界面快捷键
+        local mainKey = Theme:CreateActionButton(panel, 252, 26, "", "hotkey", nil, nil, false, "LEFT")
+        mainKey:SetPoint("TOPLEFT", 12, ROW_START_Y - 3 * ROW_STEP_Y)
+        mainKey:HookScript("OnEnter", function(self)
+            ns:ShowCustomTooltip(self, "ANCHOR_RIGHT", ns:T("点击设置打开主界面快捷键"))
+        end)
+        mainKey:HookScript("OnLeave", function(self)
+            ns:HideCustomTooltip(self)
+        end)
+        mainKey:SetScript("OnClick", function()
+            if ns.StartMainToggleKeybindCapture then ns:StartMainToggleKeybindCapture() end
+        end)
+        panel.mainKey = mainKey
+
+        -- 第 5 行：界面切换快捷键
         local styleKey = Theme:CreateActionButton(panel, 252, 26, "", "hotkey", nil, nil, false, "LEFT")
-        styleKey:SetPoint("TOPLEFT", 12, ROW_START_Y - 3 * ROW_STEP_Y)
+        styleKey:SetPoint("TOPLEFT", 12, ROW_START_Y - 4 * ROW_STEP_Y)
         styleKey:HookScript("OnEnter", function(self)
             ns:ShowCustomTooltip(self, "ANCHOR_RIGHT", ns:T("点击设置界面切换快捷键"))
         end)
@@ -517,7 +528,7 @@ function ns:ToggleDisplaySettings(button)
         panel.styleKey = styleKey
 
         local petCardHoverToggle = Theme:CreateFlatButton(panel, 252, 26, "", nil, "LEFT")
-        petCardHoverToggle:SetPoint("TOPLEFT", 12, ROW_START_Y - 4 * ROW_STEP_Y)
+        petCardHoverToggle:SetPoint("TOPLEFT", 12, ROW_START_Y - 5 * ROW_STEP_Y)
         petCardHoverToggle:SetScript("OnClick", function(_, mouseButton)
             if mouseButton ~= "LeftButton" then return end
             local settings = ns.db.settings
@@ -531,20 +542,57 @@ function ns:ToggleDisplaySettings(button)
         end)
 
         local reviveNotice = Theme:CreateFlatButton(panel, 252, 26, "", nil, "LEFT")
-        reviveNotice:SetPoint("TOPLEFT", 12, ROW_START_Y - 5 * ROW_STEP_Y)
+        reviveNotice:SetPoint("TOPLEFT", 12, ROW_START_Y - 6 * ROW_STEP_Y)
         reviveNotice:SetScript("OnClick", function()
             ns.db.settings.reviveReadyNotice = ns.db.settings.reviveReadyNotice == false
             panel:Refresh()
         end)
         local teamNotice = Theme:CreateFlatButton(panel, 252, 26, "", nil, "LEFT")
-        teamNotice:SetPoint("TOPLEFT", 12, ROW_START_Y - 6 * ROW_STEP_Y)
+        teamNotice:SetPoint("TOPLEFT", 12, ROW_START_Y - 7 * ROW_STEP_Y)
         teamNotice:SetScript("OnClick", function()
             ns.db.settings.battleEndTeamReport = ns.db.settings.battleEndTeamReport == false
             panel:Refresh()
         end)
-        -- 第 8 行：恢复默认显示设置
+
+        local alwaysQueueToggle = Theme:CreateFlatButton(panel, 252, 26, "", nil, "LEFT")
+        alwaysQueueToggle:SetPoint("TOPLEFT", 12, ROW_START_Y - 8 * ROW_STEP_Y)
+        alwaysQueueToggle:SetScript("OnClick", function(_, mouseButton)
+            if mouseButton ~= "LeftButton" then return end
+            local nextState = (ns.db.settings.alwaysShowLevelingQueue == false)
+            ns.db.settings.alwaysShowLevelingQueue = nextState
+            if not nextState then
+                local queueCount = ns.Leveling and ns.Leveling.GetManualQueueCount and ns.Leveling:GetManualQueueCount() or 0
+                local hasSlotUnderLv = ns.HasUnleveledPetInLevelingSlot and ns:HasUnleveledPetInLevelingSlot()
+                if queueCount > 0 then
+                    if ns.ShowUIFeedback then
+                        ns:ShowUIFeedback("|cffffb800" .. string.format(ns:ForumText(
+                            "队列里有 %d 只未满级宠物，清空或满级后将自动隐藏练级队列",
+                            "佇列裡有 %d 隻未滿級寵物，清空或滿級後將自動隱藏練級佇列",
+                            "%d under-level pet(s) in queue; leveling queue will hide once cleared or maxed"
+                        ), queueCount) .. "|r")
+                    end
+                elseif hasSlotUnderLv then
+                    if ns.ShowUIFeedback then
+                        ns:ShowUIFeedback("|cffffb800" .. ns:ForumText(
+                            "经验槽里有未满级宠物，练级队列将继续显示",
+                            "經驗欄位裡有未滿級寵物，練級佇列將繼續顯示",
+                            "Under-level pet in leveling slot; leveling queue will remain visible"
+                        ) .. "|r")
+                    end
+                elseif ns.MainFrame and ns.MainFrame.minimalPicker
+                    and ns.MainFrame.minimalPicker:IsShown() and ns.MainFrame.minimalPicker.mode == "QUEUE" then
+                    ns:CloseMinimalPicker()
+                end
+            end
+            if ns.RefreshActionSidebarLayout then ns:RefreshActionSidebarLayout() end
+            if ns.RefreshCompactLeftPanel then ns:RefreshCompactLeftPanel() end
+            if ns.PetPickerModal and ns.PetPickerModal:IsShown() then ns.PetPickerModal:Refresh() end
+            panel:Refresh()
+        end)
+
+        -- 第 10 行：恢复默认显示设置
         local reset = Theme:CreateActionButton(panel, 252, 26, "恢复默认显示设置", "restore", nil, nil, false, "LEFT")
-        reset:SetPoint("TOPLEFT", 12, ROW_START_Y - 7 * ROW_STEP_Y)
+        reset:SetPoint("TOPLEFT", 12, ROW_START_Y - 9 * ROW_STEP_Y)
         reset:SetScript("OnClick", function(_, mouseButton)
             if mouseButton ~= "LeftButton" then return end
             ns.db.settings.uiAutoScale = true
@@ -552,8 +600,12 @@ function ns:ToggleDisplaySettings(button)
             ns.db.settings.petCardHover3D = true
             ns.db.settings.reviveReadyNotice = true
             ns.db.settings.battleEndTeamReport = true
+            ns.db.settings.alwaysShowLevelingQueue = true
             Theme:UpdateAllFramesAlpha(DEFAULT_OPACITY)
             ns:RefreshMainUIScale()
+            if ns.RefreshActionSidebarLayout then ns:RefreshActionSidebarLayout() end
+            if ns.RefreshCompactLeftPanel then ns:RefreshCompactLeftPanel() end
+            if ns.PetPickerModal and ns.PetPickerModal:IsShown() then ns.PetPickerModal:Refresh() end
             if C_PetBattles and C_PetBattles.IsInBattle and C_PetBattles.IsInBattle() then
                 ns:ShowBattleHUD(true)
             end
@@ -564,6 +616,9 @@ function ns:ToggleDisplaySettings(button)
             local settings = ns.db.settings
             reviveNotice.text:SetText(ns:ForumText("复活就绪提示：", "復活就緒提示：", "Revive ready notice: ") .. (settings.reviveReadyNotice ~= false and ns:ForumText("开启", "開啟", "On") or ns:ForumText("关闭", "關閉", "Off")))
             teamNotice.text:SetText(ns:ForumText("换队信息提示：", "換隊資訊提示：", "Team status notices: ") .. (settings.battleEndTeamReport ~= false and ns:ForumText("开启", "開啟", "On") or ns:ForumText("关闭", "關閉", "Off")))
+            local alwaysQueue = settings.alwaysShowLevelingQueue ~= false
+            alwaysQueueToggle:SetSelected(alwaysQueue)
+            alwaysQueueToggle.text:SetText(ns:ForumText("常驻显示练级队列：", "常駐顯示練級佇列：", "Always show leveling queue: ") .. (alwaysQueue and ns:ForumText("开启", "開啟", "On") or ns:ForumText("关闭", "關閉", "Off")))
             auto:SetSelected(settings.uiAutoScale)
             auto.text:SetText(ns:T(settings.uiAutoScale and "自动缩放：开启" or "自动缩放：关闭"))
             petCardHoverToggle:SetSelected(settings.petCardHover3D ~= false)
@@ -578,6 +633,8 @@ function ns:ToggleDisplaySettings(button)
             scalePlus:SetEnabled(not settings.uiAutoScale and manualScale < 1.40)
             opacityMinus:SetEnabled(opacityPercent > 40)
             opacityPlus:SetEnabled(opacityPercent < 100)
+            mainKey.text:SetText(ns:T("打开主界面快捷键") .. ": |cff38bdf8"
+                .. (ns.GetMainToggleKeyText and ns:GetMainToggleKeyText() or ns:T("未绑定")) .. "|r")
             styleKey.text:SetText(ns:T("界面切换快捷键") .. ": |cff38bdf8"
                 .. (ns.GetUIStyleKeyText and ns:GetUIStyleKeyText() or ns:T("未绑定")) .. "|r")
         end
@@ -632,8 +689,9 @@ function ns:RefreshActionSidebarLayout()
         if isMinimal then Place(f.sidebarAllPetsBtn) end
     end
     if f.sidebarQueueBtn then
-        f.sidebarQueueBtn:Show()
-        Place(f.sidebarQueueBtn)
+        local showQueue = (not ns.ShouldShowLevelingQueue) or ns:ShouldShowLevelingQueue()
+        f.sidebarQueueBtn:SetShown(showQueue)
+        if showQueue then Place(f.sidebarQueueBtn) end
     end
     Place(f.routeHubBtn)
     Place(f.scriptHubBtn)

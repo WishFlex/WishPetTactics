@@ -976,3 +976,272 @@ function Theme:EnableDialogDrag(frame)
     frame:HookScript("OnHide", function() frame:StopMovingOrSizing() end)
     frame.dialogDragGrip = grip
 end
+
+-- ==================== 公共 UI 工厂（弹窗 / 菜单壳 / 链接按钮 / 滚动条 / 悬停提示） ====================
+
+function Theme:CreateModalFrame(name, parent, width, height, opts)
+    opts = opts or {}
+    local m = CreateFrame("Frame", name, parent or UIParent, "BackdropTemplate")
+    if opts.hidden then m:Hide() end
+    m:SetSize(width, height)
+    if opts.point then
+        m:SetPoint(unpack(opts.point))
+    else
+        m:SetPoint("CENTER")
+    end
+    m:SetFrameStrata(opts.strata or "FULLSCREEN_DIALOG")
+    if opts.frameLevel then m:SetFrameLevel(opts.frameLevel) end
+    if opts.useDialogDrag then
+        self:EnableDialogDrag(m)
+    else
+        m:SetMovable(true)
+        m:SetClampedToScreen(true)
+        if opts.enableMouse ~= false then m:EnableMouse(true) end
+        m:RegisterForDrag("LeftButton")
+        m:SetScript("OnDragStart", m.StartMoving)
+        m:SetScript("OnDragStop", m.StopMovingOrSizing)
+    end
+    self:ApplyBackdrop(m, opts.bgColor or self.Colors.bgPopup, opts.borderColor or self.Colors.border, opts.followAlpha)
+    if opts.makeModal ~= false and ns.MakeModal then
+        ns:MakeModal(m)
+    end
+    if opts.addToSpecialFrames and UISpecialFrames and name then
+        tinsert(UISpecialFrames, name)
+    end
+    if opts.titleFont or opts.titleText ~= nil then
+        local title = m:CreateFontString(nil, "OVERLAY", opts.titleFont or "GameFontNormal")
+        local tx, ty = 16, -14
+        if opts.titleOffset then tx, ty = opts.titleOffset[1], opts.titleOffset[2] end
+        title:SetPoint("TOPLEFT", tx, ty)
+        self:HookLocalizedFontString(title)
+        if opts.titleText then title:SetText(opts.titleText) end
+        m.title = title
+    end
+    if opts.closeBtn ~= false and self.CreateCloseIconButton then
+        local onClose = opts.onClose or function() m:Hide() end
+        local closeBtn = self:CreateCloseIconButton(m, onClose)
+        local cx, cy = -14, -14
+        if opts.closeOffset then cx, cy = opts.closeOffset[1], opts.closeOffset[2] end
+        closeBtn:SetPoint("TOPRIGHT", cx, cy)
+        m.closeBtn = closeBtn
+    end
+    return m
+end
+
+function Theme:CreatePopupMenuShell(name, parent, width, height, frameLevel, borderColor)
+    local f = CreateFrame("Frame", name, parent or UIParent, "BackdropTemplate")
+    f:SetSize(width, height)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    if frameLevel then f:SetFrameLevel(frameLevel) end
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    self:ApplyBackdrop(f, self.Colors.bgPopup, borderColor or self.Colors.border, true)
+    return f
+end
+
+function Theme:CreateLinkButton(parent, label, width, onClick, align, iconPath, opts)
+    opts = opts or {}
+    local muted = opts.mutedColor or { 0.56, 0.66, 0.77 }
+    local hover = opts.hoverColor or { 0.95, 0.98, 1 }
+    local lineCol = opts.lineColor or { 0.10, 0.87, 1.00, 1 }
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width, opts.height or 24)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local effAlign = align or "LEFT"
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if iconPath then
+        local ic = b:CreateTexture(nil, "ARTWORK")
+        self:ConfigureButtonIcon(ic, iconPath)
+        ic:SetAlpha(1)
+        b.icon = ic
+    else
+        b.text:SetPoint("LEFT", 1, 0)
+        b.text:SetPoint("RIGHT", -1, 0)
+    end
+    b.text:SetJustifyH(effAlign)
+    b.text:SetWordWrap(false)
+    b.text:SetText(ns:T(label))
+    b.text:SetTextColor(muted[1], muted[2], muted[3])
+    self:HookLocalizedFontString(b.text)
+
+    local line = b:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(lineCol[1], lineCol[2], lineCol[3], lineCol[4] or 1)
+    line:SetHeight(1)
+    b.underline = line
+    b.line = line
+
+    local function ShouldHideLine()
+        return b._noUnderline or self:IsIconOrSymbolOnlyText(b.text:GetText())
+    end
+    local function SyncLineWidth()
+        if b.icon then self:LayoutLinkIcon(b, effAlign) end
+        if ShouldHideLine() then
+            line:Hide()
+            return
+        end
+        local curAlign = b.text:GetJustifyH() or effAlign
+        local extW = b.icon and (b.icon:GetWidth() + 4) or 0
+        self:AnchorStandardUnderline(line, b, b.text, curAlign, extW)
+    end
+    if opts.useTextChangedHook then
+        b.text._wishOnTextChanged = function()
+            if b.icon or line:IsShown() then SyncLineWidth() end
+        end
+    else
+        hooksecurefunc(b.text, "SetText", SyncLineWidth)
+    end
+    if b.icon then
+        self:RegisterInlineIconMetrics(b, SyncLineWidth)
+    else
+        SyncLineWidth()
+    end
+    line:Hide()
+
+    b:SetScript("OnEnter", function(selfBtn)
+        selfBtn.text:SetTextColor(hover[1], hover[2], hover[3])
+        if not ShouldHideLine() then
+            SyncLineWidth()
+            line:Show()
+        else
+            line:Hide()
+        end
+    end)
+    b:SetScript("OnLeave", function(selfBtn)
+        if selfBtn.selected then return end
+        selfBtn.text:SetTextColor(muted[1], muted[2], muted[3])
+        line:Hide()
+    end)
+    b:SetScript("OnClick", onClick)
+    function b:SetActive(active)
+        self.selected = active
+        if ShouldHideLine() then
+            line:Hide()
+        else
+            SyncLineWidth()
+            line:SetShown(active)
+        end
+        if active then
+            self.text:SetTextColor(hover[1], hover[2], hover[3])
+        else
+            self.text:SetTextColor(muted[1], muted[2], muted[3])
+        end
+    end
+    return b
+end
+
+function Theme:AttachTooltip(button, labelOrFn, anchor)
+    button:HookScript("OnEnter", function(selfBtn)
+        local txt = type(labelOrFn) == "function" and labelOrFn(selfBtn) or labelOrFn
+        if txt and txt ~= "" then
+            ns:ShowCustomTooltip(selfBtn, anchor or "ANCHOR_TOP", ns:T(txt))
+        end
+    end)
+    button:HookScript("OnLeave", function(selfBtn)
+        ns:HideCustomTooltip(selfBtn)
+    end)
+end
+
+function Theme:CreateCustomScrollBar(parent, opts)
+    opts = opts or {}
+    local track = CreateFrame(opts.trackType or "Button", nil, parent, "BackdropTemplate")
+    track:SetWidth(opts.width or 8)
+    track:SetPoint("TOPRIGHT", parent, "TOPRIGHT", opts.rightOffset or -4, opts.topOffset or -6)
+    track:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", opts.rightOffset or -4, opts.bottomOffset or 6)
+    if opts.levelOffset then
+        track:SetFrameLevel(parent:GetFrameLevel() + opts.levelOffset)
+    end
+    self:ApplyBackdrop(track, opts.trackBg or self.Colors.bgPanel, opts.trackBorder or self.Colors.border, false)
+    track:EnableMouse(true)
+
+    local thumb = CreateFrame("Button", nil, track, "BackdropTemplate")
+    thumb:SetWidth(opts.thumbWidth or 6)
+    thumb:SetHeight(40)
+    thumb:SetPoint("TOP", track, "TOP", 0, -1)
+    if opts.levelOffset then
+        thumb:SetFrameLevel(track:GetFrameLevel() + 2)
+    end
+    self:ApplyBackdrop(thumb, opts.thumbBg or self.Colors.btnPrimary, opts.thumbBorder or self.Colors.borderBlue, false)
+    thumb:EnableMouse(true)
+    thumb:RegisterForDrag("LeftButton")
+
+    local minThumbH = opts.minThumbH or 24
+    local fallbackTrackH = opts.fallbackTrackH or 260
+    local idleAlpha = opts.idleAlpha or 0.30
+
+    function track:SyncThumb(ratio, visibleFraction, active)
+        local trackH = self:GetHeight()
+        if not trackH or trackH <= 0 then trackH = fallbackTrackH end
+        local thumbH, yOff, alpha
+        if not active then
+            thumbH = math.max(minThumbH, trackH - 2)
+            yOff = -1
+            alpha = idleAlpha
+        else
+            thumbH = math.max(minThumbH, math.floor((visibleFraction or 0.2) * (trackH - 2)))
+            local availMove = math.max(1, (trackH - 2) - thumbH)
+            local clamped = math.max(0, math.min(1, ratio or 0))
+            yOff = -1 - math.floor(clamped * availMove)
+            alpha = 1.0
+        end
+        if thumb._lastH ~= thumbH then
+            thumb._lastH = thumbH
+            thumb:SetHeight(thumbH)
+        end
+        if thumb._lastY ~= yOff then
+            thumb._lastY = yOff
+            thumb:ClearAllPoints()
+            thumb:SetPoint("TOP", self, "TOP", 0, yOff)
+        end
+        if thumb._lastA ~= alpha then
+            thumb._lastA = alpha
+            thumb:SetAlpha(alpha)
+        end
+    end
+
+    if opts.onRatioChange then
+        local function UpdateFromCursor()
+            if not IsMouseButtonDown("LeftButton") then
+                thumb:SetScript("OnUpdate", nil)
+                return
+            end
+            local trackTop = track:GetTop()
+            local trackH = track:GetHeight()
+            local thumbH = thumb:GetHeight()
+            local _, rawY = GetCursorPosition()
+            local cy = rawY / track:GetEffectiveScale()
+            if trackTop and trackH and thumbH and (trackH - 2 - thumbH) > 0 then
+                local grab = thumb.grabOffset or (thumbH / 2)
+                local availMove = (trackH - 2) - thumbH
+                local ratio = (((trackTop - 1) - cy) - grab) / availMove
+                opts.onRatioChange(math.max(0, math.min(1, ratio)))
+            end
+        end
+
+        thumb:SetScript("OnMouseDown", function(selfBtn, button)
+            if button == "LeftButton" then
+                local _, rawY = GetCursorPosition()
+                local cy = rawY / selfBtn:GetEffectiveScale()
+                local top = selfBtn:GetTop() or cy
+                selfBtn.grabOffset = math.max(2, math.min(selfBtn:GetHeight() - 2, top - cy))
+                selfBtn:SetScript("OnUpdate", UpdateFromCursor)
+            end
+        end)
+        thumb:SetScript("OnMouseUp", function(selfBtn) selfBtn:SetScript("OnUpdate", nil) end)
+        thumb:SetScript("OnDragStart", function(selfBtn) selfBtn:SetScript("OnUpdate", UpdateFromCursor) end)
+        thumb:SetScript("OnDragStop", function(selfBtn) selfBtn:SetScript("OnUpdate", nil) end)
+        thumb:SetScript("OnHide", function(selfBtn) selfBtn:SetScript("OnUpdate", nil) end)
+        track:SetScript("OnMouseDown", function(_, button)
+            if button == "LeftButton" then
+                thumb.grabOffset = thumb:GetHeight() / 2
+                UpdateFromCursor()
+                thumb:SetScript("OnUpdate", UpdateFromCursor)
+            end
+        end)
+        track:SetScript("OnMouseUp", function()
+            thumb:SetScript("OnUpdate", nil)
+        end)
+    end
+
+    track.thumb = thumb
+    return track, thumb
+end
