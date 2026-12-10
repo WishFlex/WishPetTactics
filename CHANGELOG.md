@@ -83,14 +83,12 @@
 ## 6.2.21
 
 ### 中文
-- 修复 `CompactLayout.lua` 中 `GetSortedPetAbilities` 多返回值被 `and / or` 截断导致 `sortedLevels` 恒为 `nil`、1 级宠物仍显示未学会的 2、3 号技能图标的问题。
-- 修复 `FindRandomAvailablePet` 读取不存在的 `cache.allCollected` 导致依赖原生 `GetNumPets()` 筛选结果的问题，改为直接遍历 `cache.entries`（含 `GetOwnedPetIDs()` 补齐），确保队列无存活宠时能稳定选出存活未满级宠物。
-- 统一 `CanTeamFight`、`IsCurrentLoadoutHealthyAndReady` 使用 `ns:GetLevelingSlotCount(team) > 0` 判定经验槽状态，同步 `HasHealthyBattleCandidate` 两段评估逻辑，并新增 `/wpteamdebug` 换队诊断命令。
+- 修复 Rematch 队伍同步时，因个别槽位格式差异而跳过整支队伍的问题。
+- 完善对忽略槽位、空槽位、带后缀随机宠、未指定技能或过时技能 ID、失效宠物 GUID 及三经验槽来源队伍的兼容处理。
 
 ### English
-- Fixed `CompactLayout.lua` truncating the multi-return `GetSortedPetAbilities` call via `and / or` (which made `sortedLevels` always `nil` and left unlearned slot 2 and 3 icons visible on low-level pets).
-- Fixed `FindRandomAvailablePet` checking a nonexistent `cache.allCollected` field and falling back to filter-sensitive `GetNumPets()`; it now scans `cache.entries` with `C_PetJournal.GetOwnedPetIDs()` fallback.
-- Standardized leveling-slot checks in `CanTeamFight` and `IsCurrentLoadoutHealthyAndReady` via `ns:GetLevelingSlotCount(team) > 0`, aligned `HasHealthyBattleCandidate` with two-pass evaluation, and added `/wpteamdebug` for live team-switch diagnostics.
+- Fixed Rematch synchronization skipping entire teams because of individual slot format differences.
+- Improved compatibility with ignored and empty slots, extended random-pet tags, unspecified or outdated ability IDs, stale pet GUIDs, and source teams with three leveling slots.
 
 ## 6.2.20
 

@@ -1526,8 +1526,12 @@ function ns:ParseRematchPetTag(tag, scriptText)
         return { isLeveling = true }
     end
 
-    local rndTypeHex = string.match(tag, "^Z?R([0-9A-V]*)$")
-    if rndTypeHex then
+    if tag == "E" or tag == "ZE" or strlower(tag) == "empty" then
+        return { isEmpty = true }
+    end
+
+    local rndTypeHex = string.match(tag, "^Z?R([0-9A-V]*)")
+    if rndTypeHex and (tag:match("^Z?R[0-9A-V]*$") or tag:match("^Z?R[0-9A-V]*:")) then
         local pType = (rndTypeHex ~= "" and self:FromBase32(rndTypeHex)) or 0
         return { isRandom = true, randomPetType = pType or 0 }
     end
@@ -1537,6 +1541,9 @@ function ns:ParseRematchPetTag(tag, scriptText)
     end
 
     local a1, a2, a3, _, spBase32 = string.match(tag, "^([012])([012])([012])([0-9A-V])([0-9A-V]+)$")
+    if not a1 then
+        a1, a2, a3, _, spBase32 = string.match(tag, "^([012])([012])([012])([0-9A-V])([0-9A-V]+):")
+    end
     if a1 and spBase32 then
         local speciesID = self:FromBase32(spBase32)
         if speciesID and speciesID > 0 then
@@ -2587,19 +2594,23 @@ local function IndexRematchScripts(root, scripts, seen, depth, namespaced)
     end
 end
 
-local function ReadRematchSlot(self, team, slot, pet, tag, legacyAbilities, legacySpecies, decoder)
-    local special = type(pet) == "string" and strlower(pet) or pet
-    if special == 0 or special == "0" or special == "leveling" then tag = "L"
-    elseif special == "ignored" then return false
-    elseif type(special) == "string" and special:match("^random:%d+$") then
-        local petType = tonumber(special:match(":(%d+)$"))
-        if petType > 10 then return false end
+local function ReadRematchSlot(self, team, slot, pet, tag, legacyAbilities, legacySpecies, decoder, scriptText)
+    local special = type(pet) == "string" and strlower(strtrim(pet)) or pet
+    if special == 0 or special == "0" or special == "leveling" then
+        tag = "L"
+    elseif special == "ignored" or special == "empty" or special == "" then
+        return true, false
+    elseif type(special) == "string" and special:match("^random:(%d+)") then
+        local petType = tonumber(special:match("^random:(%d+)")) or 0
+        if petType > 10 then petType = 0 end
         team.randomSlots[slot] = petType
         return true, true
     end
 
+    local speciesFromPetStr = type(special) == "string" and tonumber(special:match("^species:(%d+)$")) or nil
     if type(tag) ~= "string" or strtrim(tag) == "" then
-        tag = type(pet) == "string" and not tonumber(pet) and not pet:match("^BattlePet%-") and pet or nil
+        tag = type(pet) == "string" and not tonumber(pet) and not speciesFromPetStr
+            and not pet:match("^BattlePet%-") and pet or nil
     end
     local speciesID, abilities, tagInfo
     if tag then
@@ -2609,20 +2620,27 @@ local function ReadRematchSlot(self, team, slot, pet, tag, legacyAbilities, lega
         end
         if speciesID and speciesID > 0 and type(decoder.GetAbilities) == "function" then
             local ok, a, b, c = pcall(decoder.GetAbilities, decoder, tag)
-            if ok and a and b and c then abilities = {a, b, c} end
+            if ok and (a or b or c) then
+                abilities = { tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0 }
+            end
         end
-        tagInfo = self:ParseRematchPetTag(tag)
+        tagInfo = self:ParseRematchPetTag(tag, scriptText)
         if not speciesID or speciesID <= 0 then speciesID = tagInfo and tagInfo.speciesID end
         if not abilities then abilities = tagInfo and tagInfo.abilities end
-        if tagInfo and tagInfo.isIgnored then return false end
+        if tagInfo and (tagInfo.isIgnored or tagInfo.isEmpty) then
+            return true, false
+        end
         if tagInfo and tagInfo.isLeveling then
+            if ns:GetLevelingSlotCount(team) >= 2 then
+                return true, false
+            end
             if not ns:SetLevelingSlot(team, slot, true) then return false end
             team.pets[slot] = "LEVELING"
             return true, true
         end
         if tagInfo and tagInfo.isRandom then
-            local petType = tagInfo.randomPetType
-            if petType > 10 then return false end
+            local petType = tagInfo.randomPetType or 0
+            if petType > 10 then petType = 0 end
             team.randomSlots[slot] = petType
             return true, true
         end
@@ -2630,23 +2648,18 @@ local function ReadRematchSlot(self, team, slot, pet, tag, legacyAbilities, lega
 
     local guid = type(pet) == "string" and pet:match("^BattlePet%-") and pet or nil
     local ownedSpecies = guid and C_PetJournal.GetPetInfoByPetID(guid)
-    speciesID = speciesID or legacySpecies or tonumber(pet) or ownedSpecies
+    speciesID = (speciesID and speciesID > 0 and speciesID)
+        or (legacySpecies and legacySpecies > 0 and legacySpecies)
+        or speciesFromPetStr
+        or tonumber(pet)
+        or ownedSpecies
     if not speciesID or speciesID <= 0 then
-        return (pet == nil or pet == false or pet == "") and tag == nil
+        -- 已放生/失效的 GUID 且无物种标签时，跳过该空槽而不是整队丢弃。
+        return (pet == nil or pet == false or pet == "" or guid ~= nil), false
     end
-    -- 有标签却无法读取其技能时，不能把默认技能写回为源队伍配置。
     abilities = abilities or legacyAbilities
-    if tag and not abilities then return false end
     local sortedIDs = self:GetSortedPetAbilities(speciesID)
     if not sortedIDs or #sortedIDs < 3 then return false end
-    if abilities then
-        for col = 1, 3 do
-            local value = abilities[col] or 0
-            if value ~= 0 and value ~= 1 and value ~= 2 and value ~= sortedIDs[col] and value ~= sortedIDs[col + 3] then
-                return false
-            end
-        end
-    end
     team.speciesLoadout[slot] = speciesID
     team.abilities[slot] = ns.AutoRouting:ValidateAbilitiesForSpecies(speciesID, abilities)
     if guid and ownedSpecies == speciesID then team.pets[slot] = guid end
@@ -3044,7 +3057,7 @@ function ns:MigrateFromRematch(overwriteExisting)
                     abilities = {tonumber(entry[2]) or 0, tonumber(entry[3]) or 0, tonumber(entry[4]) or 0}
                 end
             end
-            local ok, hasPet = ReadRematchSlot(self, team, slot, pet, tag, abilities, legacySpecies, rematch.petTags)
+            local ok, hasPet = ReadRematchSlot(self, team, slot, pet, tag, abilities, legacySpecies, rematch.petTags, script)
             valid, populated = valid and ok, populated or hasPet
         end
         if usedKeys[source] then
