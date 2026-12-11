@@ -892,11 +892,20 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
             card.abBtns[idx] = b
         end
 
+        card.possibleBreedsTxt = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        card.possibleBreedsTxt:SetPoint("TOPLEFT", 10, -292)
+        card.possibleBreedsTxt:SetWidth(276)
+        card.possibleBreedsTxt:SetJustifyH("LEFT")
+        card.possibleBreedsTxt:SetWordWrap(true)
+        card.possibleBreedsTxt:SetSpacing(2)
+        Theme:HookLocalizedFontString(card.possibleBreedsTxt)
+
         card.sourceBox = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        card.sourceBox:SetPoint("TOPLEFT", 10, -294)
-        card.sourceBox:SetPoint("BOTTOMRIGHT", -10, 8)
+        card.sourceBox:SetPoint("TOPLEFT", card.possibleBreedsTxt, "BOTTOMLEFT", 0, -8)
+        card.sourceBox:SetWidth(276)
         card.sourceBox:SetJustifyH("LEFT")
         card.sourceBox:SetJustifyV("TOP")
+        card.sourceBox:SetWordWrap(true)
         Theme:HookLocalizedFontString(card.sourceBox)
 
         ns.PetCardModal = card
@@ -1045,8 +1054,18 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
         end
     end
 
+    local breedSummary = ns.GetSpeciesBreedSummary and ns:GetSpeciesBreedSummary(pData.speciesID) or ""
+    card.possibleBreedsTxt:SetText(breedSummary)
+
     local srcText = (pData.note and pData.note ~= "") and ("|cffffd100" .. ns:T("备注：") .. pData.note .. "|r\n" .. (pData.sourceText or "")) or (pData.sourceText or ns:T("暂无来源说明"))
+    card.sourceBox:SetHeight(0)
     card.sourceBox:SetText(srcText)
+
+    local breedsH = math.ceil(card.possibleBreedsTxt:GetStringHeight() or 26)
+    local sourceH = math.ceil(card.sourceBox:GetStringHeight() or 0)
+    local reservedSourceH = math.max(64, math.min(160, sourceH + 4))
+    card.sourceBox:SetHeight(reservedSourceH)
+    card:SetHeight(math.max(376, 292 + breedsH + 8 + reservedSourceH + 8))
 end
 
 function ns:SetupTooltipHook()

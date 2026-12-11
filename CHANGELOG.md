@@ -1,84 +1,12 @@
 # 更新说明 / Changelog
 
-## 6.2.29
-
-### 中文
-- 大幅优化换队与战后状态提示的响应速度，并继续保持与实际阵容严格对齐：
-  - 将切目标换队、临时队伍切回与全队阵亡回退的固定 0.6 秒盲等改为即时状态校验（`ScheduleTeamStatusNotice`）：3 号槽装宠后 **0.18 秒**立即核对实际出战状态，已就绪或已知未就绪时当即播报；仅在技能异步尚未同步完成时短暂补检（0.34 秒 / 0.56 秒），避免误报。
-  - 将战后（`PET_BATTLE_CLOSE`）播报由原来的 0.6s + 0.65s（1.25 秒）优化为 0.35 秒评估，无需换队时 **0.35 秒**立即播报，需要换队时最快 **0.53 秒**完成校验并播报。
-
-### English
-- Significantly reduced team-swap and post-battle notification latency while keeping alerts strictly verified against the live loadout:
-  - Replaced fixed 0.6s waits in target switching, temporary-team restores, and all-dead fallbacks with `ScheduleTeamStatusNotice`: checks the real loadout at **0.18s** (right after Slot 3 equips) and notifies immediately once ready or known-unready, only retrying briefly (0.34s / 0.56s) if abilities are still syncing.
-  - Optimized post-battle (`PET_BATTLE_CLOSE`) reporting from 1.25s (0.6s + 0.65s) down to **0.35s** when no swap occurs and as fast as **0.53s** when a swap is verified ready.
-
-## 6.2.28
-
-### 中文
-- 练级队列设置菜单新增「跳过已有满级宠并去重」开关（默认开启，自动保存），同时满足「去重跳过满级宠」与「继续练重复宠物」两种需求：
-  - **开启（默认）**：批量导入未满级宠物、批量导入未满级稀有宠物，以及右键分组/目标/队伍将未满级宠物加入队列时，自动跳过已拥有 25 级同名宠的物种，并对同物种多只未满级宠物按「品质优先 → 等级优先」自动去重只加入 1 只（若队列中已有该物种亦不重复添加）。
-  - **关闭**：不再跳过已有 25 级同名宠，也不做同物种去重，可将 2 号/3 号重复未满级宠物全部导入练级队列。
-
-### English
-- Added a persistent "Skip max-level species & deduplicate" toggle (enabled by default) in the Leveling Queue settings menu to support both workflows:
-  - **Enabled (default)**: Bulk importing under-level/rare pets and right-clicking a group, target, or team to enqueue under-level pets automatically skip species already owned at level 25 and deduplicate multiple under-level copies by selecting only the highest-rarity, highest-level copy per species (also skipping species already present in the queue).
-  - **Disabled**: Includes all under-level copies regardless of whether a level-25 copy exists and without species deduplication, allowing players to level duplicate pets after finishing their first round.
-
-## 6.2.27
-
-### 中文
-- 修复使用「临时队伍」后点击或对话已绑定目标 NPC 的换队与提示问题：自动还原临时修改前备份的原队伍数据，并强制重新按健康优先级装队（1 队健康切 1 队，1 队阵亡且 2 队健康切 2 队，全队阵亡则切回 1 队），在装宠与技能同步完成后依据实际出战状态精准提示「已从临时队伍切换到 X 号队伍」（若未就绪则红字提示「已从临时队伍切换到 X 号队伍 · 尚未就绪」），彻底消除换队提示与实际阵容不符的问题。
-
-### English
-- Fixed team switching and notifications when clicking or talking to a bound NPC after using a temporary team: the backed-up original team data is restored before evaluating health priority (loading Team 1 if healthy, Team 2 if Team 1 is dead, or falling back to Team 1 if all teams are dead), and after pet/ability sync completes the addon reports the exact active team and readiness as "Switched from temporary team to Team X" (or red "Switched from temporary team to Team X · not ready yet"), preventing any mismatch between notices and actual loadouts.
-
-## 6.2.26
-
-### 中文
-- 优化临时改宠未保存场景下的目标换队体验：临时换入抓宠宠物且未保存时，野外抓宠与非绑定目标期间继续保护临时阵容不被冲掉；回来点击或对话已绑定目标 NPC 时自动放弃临时修改并切回该目标的可用对战队伍。
-- 新增全队阵亡回退 1 队与红字提醒：当该目标的所有候选队伍均已阵亡/不可用时，点击或对话该目标 NPC 依然切回 1 号队伍并弹出红色「1 号队伍 · 尚未就绪」提示，方便直接打绷带或施放复活；该逻辑仅在全部候选队伍均无法出战后触发，完全不影响 2 队/3 队正常自动顺延，也不会在后台刷新时反复装队或刷屏提示。
-
-### English
-- Improved target switching when returning from unsaved temporary pet swaps (such as wild pet catching): unsaved edits remain protected while battling wild pets or selecting unbound targets, while targeting or talking to a bound NPC automatically discards the temporary edit and loads that target's ready battle team.
-- Added an all-teams-dead fallback to Team 1 with a red unready notice: when every candidate team for a bound target is dead or unavailable, clicking or talking to the target still switches back to Team 1 and displays a red "Team 1 · Not Ready" alert for quick bandaging or reviving. This runs only after all normal fallback passes fail, preserving automatic switching to usable Team 2/3+ loadouts and avoiding repeated background re-equip or notice spam.
-
-## 6.2.25
-
-### 中文
-- 修复更新日志弹窗卡片过多时超出底边的问题：将过往版本条目归档至「历史更新」滚动区，卡片按正文实际高度自适应排版，并动态计算弹窗高度与滚动区锚点，避免内容溢出框体。
-- 新增宠物对战动作条按键反馈：点击或通过快捷键 `1`-`6` 触发技能、换宠、陷阱、待命与投降时，按钮立即播放高亮闪光动画、选中边框高亮与清脆点击音效；换宠界面打开、待命或陷阱被选中时边框持续保持高亮提示。
-
-### English
-- Fixed changelog cards overflowing the bottom of the update guide popup by archiving older releases into the scrollable history section, auto-sizing each card to its wrapped text height, and anchoring the scroll area dynamically.
-- Added visual and audio press feedback to pet battle action buttons: clicking or pressing hotkeys `1`-`6` for abilities, Swap, Trap, Pass, or Forfeit now triggers a flash pulse, highlighted border, and click sound, with persistent active borders while Swap, Trap, or Pass is selected.
-
-## 6.2.24
-
-### 中文
-- 设置面板新增「使用复活宠物切换到1队」全局开关（默认开启），并同步更新目标管理面板文案；施放「复活战斗宠物」时即使当前未选中 NPC 目标，也会自动识别当前队伍所属目标并切回该目标的 1 队。
-- 修复战后换队提示与实际不一致的三个问题：`GetBattleReportRoute` 在未选中目标时回退读取当前队伍所属目标路线（避免报出错误分组序号）；`IsCurrentLoadoutHealthyAndReady` 在练级队列无存活宠、经验槽已由非队列存活宠补位时不再误报「尚未就绪」；`PET_BATTLE_CLOSE` 立即执行换队评估并在异步换宠与技能同步完成后播报，避免播报旧队伍状态。
-
-### English
-- Added a global "Revive switches to Team 1" toggle (enabled by default) in the Display Settings panel and aligned the Target Routing panel label; casting Revive Battle Pets now returns to Team 1 of the current team's bound route even when no NPC is targeted.
-- Fixed three causes of mismatched post-battle team notices: `GetBattleReportRoute` now falls back to `FindRouteContainingTeam` so team sequence numbers match the target route rather than the group index; `IsCurrentLoadoutHealthyAndReady` no longer flags a living fallback filler pet as unready when no living queue pets remain; and `PET_BATTLE_CLOSE` now runs team switching immediately before the delayed status report so notices reflect the actual active team.
-
-## 6.2.23
-
-### 中文
-- 修复宠物对战期间数字快捷键（特别是 `6` 键待命）与 OPie 等插件冲突的问题：在 `ApplyBattleHotKeyBinding` 中为对战动作键 `1`-`6` 注册最高优先级覆盖绑定（不覆盖用户自定义战斗脚本热键），退出宠物对战或编辑脚本时自动释放，不影响战外 OPie 等按键。
-- 修复宠物对战打开换宠界面（点击 `4` 换宠或当前宠物阵亡强制换宠）时按 `1`、`2`、`3` 无法切换到对应宠物的问题：现在换宠界面开启时按 `1`/`2`/`3` 直接调用 `C_PetBattles.ChangePet(1/2/3)` 切换至对应槽位宠物。
-
-### English
-- Fixed pet battle numeric hotkeys (especially key `6` for Pass) conflicting with addons such as OPie: `ApplyBattleHotKeyBinding` now registers priority override bindings for battle keys `1`-`6` during pet battles (preserving any custom auto-battle hotkey) and clears them cleanly on battle exit or when editing scripts.
-- Fixed pressing `1`, `2`, or `3` while the pet-selection panel is open (manual swap via `4` or forced swap on pet death) failing to switch pets: keys `1`/`2`/`3` now invoke `C_PetBattles.ChangePet(1/2/3)` directly when selecting a pet.
-
 ## 6.2.22
 
 ### 中文
-- 修复练级队列宠物全部阵亡后，经验槽通过 `GetSlotFallback` 误填入与当前目标队伍（含主力槽位/其他候选队伍）相同物种宠物的问题：在 `RestoreSlotFallback`、`CanTeamFight`、`ApplyTeamData` 与 `IsCurrentLoadoutHealthyAndReady` 中对 `GetSlotFallback` 返回值统一施加 `IsPetReservedByTargetTeams` 过滤，确保经验槽绝不复用本目标任何队伍里的宠物或同物种宠物。
+- 宠物列表与队伍槽位的 3D 悬浮详情卡默认展示该物种所有可能出现的属性组合（如 `P/P`、`P/S`、`S/S` 等），未收集宠物同样支持查看，并按内容自动适配卡片高度。
 
 ### English
-- Fixed leveling slots pulling a duplicate species already used by the current target's teams via `GetSlotFallback` after all queued leveling pets die: applied `IsPetReservedByTargetTeams` filtering to `GetSlotFallback` in `RestoreSlotFallback`, `CanTeamFight`, `ApplyTeamData`, and `IsCurrentLoadoutHealthyAndReady` so leveling slots never reuse pets or species belonging to any team of the same target.
+- The 3D pet detail hover card for the pet list and team slots now displays all possible breeds for each species (such as `P/P`, `P/S`, `S/S`) by default, including uncollected pets, with dynamic card height sizing.
 
 ## 6.2.21
 

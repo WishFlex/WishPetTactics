@@ -2,14 +2,18 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.21"
+local UPDATE_VERSION = "6.2.22"
 local entries = {
+    {
+        title = {"悬浮详情卡显示物种全部属性", "懸浮詳情卡顯示物種全部屬性", "Show all species breeds on pet hover card"},
+        detail = {"在宠物列表与队伍槽位的 3D 悬浮详情卡中默认展示该物种所有可能出现的属性组合（如 P/P、P/S、S/S 等），未收集宠物同样支持查看。", "在寵物清單與隊伍欄位的 3D 懸浮詳情卡中預設顯示該物種所有可能出現的屬性組合（如 P/P、P/S、S/S 等），未收藏寵物同樣支援檢視。", "The 3D pet detail hover card for the pet list and team slots now displays all possible breeds for each species (such as P/P, P/S, S/S) by default, including uncollected pets."},
+    },
+}
+local history = {
     {
         title = {"修复 Rematch 队伍同步跳过问题", "修復 Rematch 隊伍同步略過問題", "Fixed skipped teams during Rematch sync"},
         detail = {"兼容 Rematch 5 忽略槽位（ZI/ignored）、空槽位（ZE/empty）、带后缀随机宠、未指定技能或过时技能 ID、失效 GUID 及三经验槽队伍，避免因单槽格式差异跳过整支队伍。", "相容 Rematch 5 忽略欄位（ZI/ignored）、空欄位（ZE/empty）、帶後綴隨機寵、未指定技能或過時技能 ID、失效 GUID 及三經驗欄位隊伍，避免因單欄格式差異略過整支隊伍。", "Improved Rematch 5 sync compatibility for ignored/empty slots, extended random pet tags, partial or outdated ability IDs, stale pet GUIDs, and 3-leveling-slot teams instead of skipping the entire team."},
     },
-}
-local history = {
     {
         title = {"快捷键、练级队列与对战 HUD 优化", "快捷鍵、練級佇列與對戰 HUD 最佳化", "Hotkeys, leveling queue & battle HUD improvements"},
         detail = {"新增打开主界面快捷键（支持组合键）；练级队列支持常驻开关及空队列一键导入未满级宠物；经验槽不再因拖入满级宠物自动关闭；修复对战 1–6 快捷键、换宠按 1–3 切换、未学会技能隐藏及待命/换宠按键高亮。", "新增開啟主介面快捷鍵（支援組合鍵）；練級佇列支援常駐開關及空佇列一鍵匯入未滿級寵物；經驗欄位不再因拖入滿級寵物自動關閉；修復對戰 1–6 快捷鍵、換寵按 1–3 切換、未學會技能隱藏及待命/換寵按鍵高亮。", "Added main window toggle hotkey (with modifiers), always-show leveling queue setting with one-click empty-queue import, manual-only leveling slot toggle, and battle HUD fixes for 1–6 keys, 1–3 pet swap, unlearned ability hiding, and Pass/Swap selection highlights."},
