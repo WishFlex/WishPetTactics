@@ -314,7 +314,16 @@ function ns:RefreshMinimalPicker()
         end
     end
     picker.pageInfo:SetText(string.format("%d / %d", picker.page + 1, pages))
-    if picker.filterBtn then picker.filterBtn:SetShown(picker.mode ~= "TEAMS") end
+    if picker.filterBtn then
+        local showFilter = picker.mode ~= "TEAMS"
+        picker.filterBtn:SetShown(showFilter)
+        if showFilter and ns.UpdateFilterButtonState and ns.SearchFilter then
+            local activeCount = (picker.mode == "QUEUE")
+                and (ns.SearchFilter.GetActiveQueueFilterCount and ns.SearchFilter:GetActiveQueueFilterCount() or 0)
+                or (ns.SearchFilter.GetActivePetFilterCount and ns.SearchFilter:GetActivePetFilterCount() or 0)
+            ns:UpdateFilterButtonState(picker.filterBtn, activeCount)
+        end
+    end
     picker.prev:SetShown(picker.page > 0)
     picker.next:SetShown(picker.page + 1 < pages)
     picker.manage:SetShown(picker.mode == "TEAMS")
@@ -939,6 +948,7 @@ function ns:InitMinimalMode(f, header)
     picker.filterBtn = CreateFrame("Button", nil, picker)
     picker.filterBtn:SetSize(24, 24)
     picker.filterBtn:SetPoint("TOPRIGHT", picker, "TOPRIGHT", -29, -8)
+    picker.filterBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     picker.filterBtn.icon = picker.filterBtn:CreateTexture(nil, "ARTWORK")
     picker.filterBtn.icon:SetPoint("CENTER")
     Theme:ConfigureButtonIcon(picker.filterBtn.icon, ACTION_TEX_ROOT .. "filter.tga")
@@ -948,13 +958,24 @@ function ns:InitMinimalMode(f, header)
     end)
     picker.filterBtn:SetScript("OnEnter", function(self)
         self.icon:SetVertexColor(0.22, 0.88, 1, 1)
-        ns:ShowCustomTooltip(self, "ANCHOR_TOP", T("筛选"))
+        local tip = ns.GetFilterButtonTooltipText and ns:GetFilterButtonTooltipText(self._activeFilterCount, "筛选") or T("筛选")
+        ns:ShowCustomTooltip(self, "ANCHOR_TOP", tip)
     end)
     picker.filterBtn:SetScript("OnLeave", function(self)
-        self.icon:SetVertexColor(1, 1, 1, 1)
+        if (self._activeFilterCount or 0) > 0 then
+            self.icon:SetVertexColor(0.22, 0.88, 1, 1)
+        else
+            self.icon:SetVertexColor(1, 1, 1, 1)
+        end
         ns:HideCustomTooltip(self)
     end)
-    picker.filterBtn:SetScript("OnClick", function(self)
+    picker.filterBtn:SetScript("OnClick", function(self, mouseButton)
+        if mouseButton == "RightButton" then
+            if ns.ResetFiltersAndRefresh then
+                ns:ResetFiltersAndRefresh(picker.mode == "QUEUE")
+            end
+            return
+        end
         if picker.mode == "QUEUE" then ns:ToggleQueueFilterMenu(self)
         elseif picker.mode == "PETS" or picker.mode == "ALL_PETS" then ns:TogglePetFilterMenu(self) end
     end)

@@ -2,14 +2,22 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.22"
+local UPDATE_VERSION = "6.2.23"
 local entries = {
+    {
+        title = {"筛选生效高亮与右键一键重置", "篩選生效高亮與右鍵一鍵重設", "Active filter highlight & right-click reset"},
+        detail = {"宠物列表与练级队列启用筛选后，漏斗图标常亮青色并显示生效条件数量，悬停可查看数量，右键点击漏斗即可一键重置全部筛选。", "寵物清單與練級佇列啟用篩選後，漏斗圖示常亮青色並顯示生效條件數量，懸停可查看數量，右鍵點擊漏斗即可一鍵重設所有篩選。", "When filters are active in the pet list or leveling queue, the filter icon stays highlighted in cyan with an active count badge; right-click the icon to reset all filters immediately."},
+    },
+    {
+        title = {"队伍右键菜单按功能分组", "隊伍右鍵選單依功能分組", "Grouped team context menu"},
+        detail = {"保留全部 12 项一级队伍操作，移除多余的「取消」项，并用 1px 细分隔线清晰划分为队伍与脚本、整理与队列、导出、删除 4 个区块。", "保留全部 12 項一級隊伍操作，移除多餘的「取消」項，並以 1px 細分隔線清晰劃分為隊伍與腳本、整理與佇列、匯出、刪除 4 個區塊。", "All 12 top-level team actions remain directly accessible, now organized into 4 clean sections (Team & Script, Organize & Queue, Export, Delete) separated by 1px dividers without the redundant Cancel row."},
+    },
+}
+local history = {
     {
         title = {"悬浮详情卡显示物种全部属性", "懸浮詳情卡顯示物種全部屬性", "Show all species breeds on pet hover card"},
         detail = {"在宠物列表与队伍槽位的 3D 悬浮详情卡中默认展示该物种所有可能出现的属性组合（如 P/P、P/S、S/S 等），未收集宠物同样支持查看。", "在寵物清單與隊伍欄位的 3D 懸浮詳情卡中預設顯示該物種所有可能出現的屬性組合（如 P/P、P/S、S/S 等），未收藏寵物同樣支援檢視。", "The 3D pet detail hover card for the pet list and team slots now displays all possible breeds for each species (such as P/P, P/S, S/S) by default, including uncollected pets."},
     },
-}
-local history = {
     {
         title = {"修复 Rematch 队伍同步跳过问题", "修復 Rematch 隊伍同步略過問題", "Fixed skipped teams during Rematch sync"},
         detail = {"兼容 Rematch 5 忽略槽位（ZI/ignored）、空槽位（ZE/empty）、带后缀随机宠、未指定技能或过时技能 ID、失效 GUID 及三经验槽队伍，避免因单槽格式差异跳过整支队伍。", "相容 Rematch 5 忽略欄位（ZI/ignored）、空欄位（ZE/empty）、帶後綴隨機寵、未指定技能或過時技能 ID、失效 GUID 及三經驗欄位隊伍，避免因單欄格式差異略過整支隊伍。", "Improved Rematch 5 sync compatibility for ignored/empty slots, extended random pet tags, partial or outdated ability IDs, stale pet GUIDs, and 3-leveling-slot teams instead of skipping the entire team."},

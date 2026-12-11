@@ -1736,22 +1736,22 @@ function ns:ShowPetContextMenu(anchorRow, petData)
     end)
 end
 
--- ==================== 5. 队伍列表右键菜单（支持导出队伍字符串 / 单独导出纯脚本） ====================
+-- ==================== 5. 队伍列表右键菜单（4 组分段 + 1px 分隔线） ====================
 local TEAM_MENU_LABELS = {
     [1]  = "|cff38bdf8编辑队伍|r",
     [2]  = "|cff38bdf8新建队伍|r",
-    [3]  = "重命名",
-    [4]  = "导出队伍（含脚本）",
-    [5]  = ns.locale == "zhTW" and "查看戰術備註" or ns.locale == "zhCN" and "查看战术备注" or "Strategy notes",
-    [6]  = "|cffc678dd编辑脚本|r",
-    [7]  = ns:T("导出脚本"),
-    [8]  = "移动到分组",
-    [9]  = "|cff10b981新建分组|r",
-    [10] = "更改关联目标",
-    [11] = ns:ForumText("本队未满级宠物加入队列", "本隊未滿級寵物加入佇列", "Queue under-level pets"),
+    [3]  = ns.locale == "zhTW" and "查看戰術備註" or ns.locale == "zhCN" and "查看战术备注" or "Strategy notes",
+    [4]  = "|cffc678dd编辑脚本|r",
+    [5]  = "重命名",
+    [6]  = "移动到分组",
+    [7]  = "|cff10b981新建分组|r",
+    [8]  = "更改关联目标",
+    [9]  = ns:ForumText("本队未满级宠物加入队列", "本隊未滿級寵物加入佇列", "Queue under-level pets"),
+    [10] = "导出队伍（含脚本）",
+    [11] = ns:T("导出脚本"),
     [12] = "|cffff4d4d删除队伍|r",
-    [13] = "取消",
 }
+local TEAM_MENU_DIVIDERS_AFTER = { [4] = true, [9] = true, [11] = true }
 
 function ns:ShowTeamContextMenu(anchorRow, teamIndex)
     self:HideAllPopups()
@@ -1759,7 +1759,10 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
     if not team then return end
 
     if not ns.ContextMenu then
-        local cm = Theme:CreatePopupMenuShell("WishPetTacticsContextMenu", UIParent, 212, #TEAM_MENU_LABELS * 24 + 8, 190)
+        local dividerCount = 0
+        for _ in pairs(TEAM_MENU_DIVIDERS_AFTER) do dividerCount = dividerCount + 1 end
+        local totalHeight = #TEAM_MENU_LABELS * 24 + dividerCount * 7 + 8
+        local cm = Theme:CreatePopupMenuShell("WishPetTacticsContextMenu", UIParent, 212, totalHeight, 190)
 
         local grpSub = CreateFrame("Frame", "WishPetTacticsTeamGroupSubMenu", cm, "BackdropTemplate")
         grpSub:SetSize(166, 200)
@@ -1789,18 +1792,20 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
         cm.grpSub = grpSub
 
         cm.items = {}
+        local yOffset = 4
         for i = 1, #TEAM_MENU_LABELS do
             local item = Theme:CreateMenuRow(cm, 204, 24, TEAM_MENU_LABELS[i])
-            item:SetPoint("TOPLEFT", 4, -4 - ((i - 1) * 24))
+            item:SetPoint("TOPLEFT", 4, -yOffset)
             item.rowIdx = i
+            yOffset = yOffset + 24
 
             item.arrow = Theme:CreateArrowTexture(item, 11, "RIGHT")
             item.arrow:SetPoint("RIGHT", -6, 0)
             item.arrow:SetVertexColor(0.38, 0.65, 0.98, 1)
-            item.arrow:SetShown(i == 8)
+            item.arrow:SetShown(i == 6)
 
             item:HookScript("OnEnter", function(selfBtn)
-                if selfBtn.rowIdx == 8 then
+                if selfBtn.rowIdx == 6 then
                     AnchorSubMenuSmart(cm, selfBtn, grpSub, 166)
                     grpSub:SetFrameLevel(cm:GetFrameLevel() + 5)
                     grpSub:Show()
@@ -1826,29 +1831,29 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
                     ns:ShowTeamBuilderModal(nil, tObj.group or "未分组队伍")
                 elseif idx == 3 then
                     ns:HideAllPopups()
-                    if ns.ShowTeamEditModal then ns:ShowTeamEditModal(tIdx) end
-                elseif idx == 4 then
-                    ns:HideAllPopups()
-                    OpenTeamStringExportModal(tObj, tIdx, nil)
-                elseif idx == 5 then
-                    ns:HideAllPopups()
                     ns:ShowTeamNotes(tObj)
-                elseif idx == 6 then
+                elseif idx == 4 then
                     ns:HideAllPopups()
                     ns:RequestCompactTeamSwitch(tIdx, function()
                         if ns.ToggleScriptWorkspace then ns:ToggleScriptWorkspace(true) end
                     end)
-                elseif idx == 7 then
+                elseif idx == 5 then
                     ns:HideAllPopups()
-                    OpenTeamScriptExportModal(tObj)
-                elseif idx == 9 then
+                    if ns.ShowTeamEditModal then ns:ShowTeamEditModal(tIdx) end
+                elseif idx == 7 then
                     ns:ShowQuickInputModal("NEW_GROUP")
-                elseif idx == 10 then
+                elseif idx == 8 then
                     ns:HideAllPopups()
                     ns:ShowChangeTeamTargetModal(tObj, nil)
-                elseif idx == 11 then
+                elseif idx == 9 then
                     ns:HideAllPopups()
                     ns:EnqueueTeamPets({tObj})
+                elseif idx == 10 then
+                    ns:HideAllPopups()
+                    OpenTeamStringExportModal(tObj, tIdx, nil)
+                elseif idx == 11 then
+                    ns:HideAllPopups()
+                    OpenTeamScriptExportModal(tObj)
                 elseif idx == 12 then
                     ns:HideAllPopups()
                     if #ns.db.teams > 1 then
@@ -1856,12 +1861,20 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
                             if ns:DeleteTeamByName(tObj.name) then ns:RefreshAllUI() end
                         end)
                     end
-                elseif idx == 13 then
-                    ns:HideAllPopups()
                 end
             end)
 
             cm.items[i] = item
+
+            if TEAM_MENU_DIVIDERS_AFTER[i] then
+                local div = cm:CreateTexture(nil, "ARTWORK")
+                div:SetHeight(1)
+                div:SetPoint("TOPLEFT", 10, -(yOffset + 3))
+                div:SetPoint("TOPRIGHT", -10, -(yOffset + 3))
+                div:SetColorTexture(0.24, 0.28, 0.36, 0.55)
+                Theme:SnapTextureToPixel(div)
+                yOffset = yOffset + 7
+            end
         end
         ns.ContextMenu = cm
     end

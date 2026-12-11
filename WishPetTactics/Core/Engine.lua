@@ -365,6 +365,110 @@ function ns.SearchFilter:IsPetFilterActive()
         or (st.movesetSpecies ~= nil)
 end
 
+function ns.SearchFilter:GetActiveQueueFilterCount()
+    local st = GetActiveQueueFilterTable()
+    if not st then return 0 end
+    local count = 0
+    if st.keyword and strtrim(st.keyword) ~= "" then count = count + 1 end
+    if (st.levelRange and st.levelRange ~= "ALL")
+        or (st.minLv and st.minLv > 1)
+        or (st.maxLv and st.maxLv < 25) then
+        count = count + 1
+    end
+    if st.rarity and st.rarity ~= -1 then count = count + 1 end
+    if st.petType and st.petType ~= -1 then count = count + 1 end
+    if st.onlyFav == true then count = count + 1 end
+    if st.skipDead == false then count = count + 1 end
+    return count
+end
+
+function ns.SearchFilter:GetActivePetFilterCount()
+    local st = GetActivePetFilterTable()
+    if not st then return 0 end
+    local count = 0
+    if st.keyword and strtrim(st.keyword) ~= "" then count = count + 1 end
+    if st.showCollected == false then count = count + 1 end
+    if st.onlyFav == true then count = count + 1 end
+    if st.showUncollected == true then count = count + 1 end
+    if self:IsPetFilterSelectionActive(st.petType) then count = count + 1 end
+    if self:IsPetFilterSelectionActive(st.strongVs) then count = count + 1 end
+    if self:IsPetFilterSelectionActive(st.toughVs) then count = count + 1 end
+    if self:IsPetFilterSelectionActive(st.source) then count = count + 1 end
+    if self:IsPetFilterSelectionActive(st.expansion) then count = count + 1 end
+    if self:IsPetFilterSelectionActive(st.rarity) then count = count + 1 end
+    if st.levelType and st.levelType ~= "ALL" then count = count + 1 end
+    if self:IsPetFilterSelectionActive(st.marker) then count = count + 1 end
+    if st.healthMode and st.healthMode ~= "ALL" then count = count + 1 end
+    if st.onlyInTeam == true then count = count + 1 end
+    if st.onlyTradable == true then count = count + 1 end
+    if st.hasNotes == true then count = count + 1 end
+    if st.scriptFilter and st.scriptFilter ~= "NONE" then count = count + 1 end
+    if st.sortBy and st.sortBy ~= "DEFAULT" then count = count + 1 end
+    if st.similarSpecies ~= nil then count = count + 1 end
+    if st.movesetSpecies ~= nil then count = count + 1 end
+    return count
+end
+
+function ns:GetFilterButtonTooltipText(activeCount, defaultText)
+    if (activeCount or 0) > 0 then
+        return self:TF("筛选 · 已启用 %d 项（右键重置）", activeCount)
+    end
+    return self:T(defaultText or "筛选")
+end
+
+function ns:UpdateFilterButtonState(button, activeCount)
+    if not button then return end
+    activeCount = tonumber(activeCount) or 0
+    button._activeFilterCount = activeCount
+    local active = activeCount > 0
+    local icon = button.actionIcon or button.icon
+    if icon and icon.SetVertexColor then
+        if active or (button.IsMouseOver and button:IsMouseOver()) then
+            icon:SetVertexColor(0.22, 0.88, 1.0, 1)
+        else
+            icon:SetVertexColor(1, 1, 1, 1)
+        end
+    end
+    if not button.filterCountBadge and active and button.CreateFontString then
+        local badge = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        badge:SetPoint("TOPRIGHT", button, "TOPRIGHT", 2, 2)
+        local fontPath = badge:GetFont()
+        if fontPath then badge:SetFont(fontPath, 9, "OUTLINE") end
+        badge:SetTextColor(0.22, 0.88, 1.0, 1)
+        badge:SetJustifyH("RIGHT")
+        button.filterCountBadge = badge
+    end
+    if button.filterCountBadge then
+        if active then
+            button.filterCountBadge:SetText(tostring(activeCount))
+            button.filterCountBadge:Show()
+        else
+            button.filterCountBadge:Hide()
+        end
+    end
+end
+
+function ns:ResetFiltersAndRefresh(isQueue)
+    if not self.SearchFilter then return end
+    local activeCount = isQueue and self.SearchFilter:GetActiveQueueFilterCount() or self.SearchFilter:GetActivePetFilterCount()
+    if activeCount <= 0 then return end
+    if isQueue then
+        self.SearchFilter:ResetQueueFilters()
+    else
+        self.SearchFilter:ResetPetFilters()
+    end
+    if self.HideAllPopups then self:HideAllPopups() end
+    if self.PetPickerModal and self.PetPickerModal:IsShown() then
+        self.PetPickerModal.offset = 0
+        self.PetPickerModal:Refresh()
+    end
+    if self.RefreshCompactLeftPanel then self:RefreshCompactLeftPanel() end
+    if self.RefreshMinimalPicker then self:RefreshMinimalPicker() end
+    if self.ShowUIFeedback then
+        self:ShowUIFeedback("|cff38bdf8" .. self:T("已重置全部筛选") .. "|r")
+    end
+end
+
 local BREED_QUALITY_VALUES = { 0.5, 0.550000011920929, 0.600000023841858, 0.649999976158142, 0.699999988079071, 0.75 }
 local BREED_OFFSETS = {
     [3] = { 5, 5, 5 }, [4] = { 0, 20, 0 }, [5] = { 0, 0, 20 },

@@ -1440,6 +1440,12 @@ function ns:RefreshCompactLeftPanel()
     left.clearLink:SetShown(left.mode == "QUEUE" and queueCount > 0)
     left.undoLink:SetShown(f.compactQueueUndo ~= nil and queueCount == 0 and left.mode ~= "TEAMS")
     left.filterLink:SetShown(not isTeamsMode)
+    if not isTeamsMode and ns.UpdateFilterButtonState and ns.SearchFilter then
+        local activeCount = (left.mode == "QUEUE")
+            and (ns.SearchFilter.GetActiveQueueFilterCount and ns.SearchFilter:GetActiveQueueFilterCount() or 0)
+            or (ns.SearchFilter.GetActivePetFilterCount and ns.SearchFilter:GetActivePetFilterCount() or 0)
+        ns:UpdateFilterButtonState(left.filterLink, activeCount)
+    end
     if left.collapseAllBtn then left.collapseAllBtn:SetShown(isTeamsMode) end
     if left.expandAllBtn then left.expandAllBtn:SetShown(isTeamsMode) end
     if left.teamNewBtn then left.teamNewBtn:SetShown(isTeamsMode) end
@@ -2089,13 +2095,24 @@ function ns:InitHomeView(f, header)
     end)
     filterBtn:SetScript("OnEnter", function(self)
         filterArrow:SetVertexColor(0.22, 0.88, 1.0, 1)
-        ns:ShowCustomTooltip(self, "ANCHOR_TOP", T("筛选"))
+        local tip = ns.GetFilterButtonTooltipText and ns:GetFilterButtonTooltipText(self._activeFilterCount, "筛选") or T("筛选")
+        ns:ShowCustomTooltip(self, "ANCHOR_TOP", tip)
     end)
     filterBtn:SetScript("OnLeave", function(self)
-        filterArrow:SetVertexColor(1, 1, 1, 1)
+        if (self._activeFilterCount or 0) > 0 then
+            filterArrow:SetVertexColor(0.22, 0.88, 1.0, 1)
+        else
+            filterArrow:SetVertexColor(1, 1, 1, 1)
+        end
         ns:HideCustomTooltip(self)
     end)
-    filterBtn:SetScript("OnClick", function(button)
+    filterBtn:SetScript("OnClick", function(button, mouseButton)
+        if mouseButton == "RightButton" then
+            if ns.ResetFiltersAndRefresh then
+                ns:ResetFiltersAndRefresh(left.mode == "QUEUE")
+            end
+            return
+        end
         if left.mode == "QUEUE" then ns:ToggleQueueFilterMenu(button)
         else ns:TogglePetFilterMenu(button) end
     end)

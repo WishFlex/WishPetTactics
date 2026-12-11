@@ -117,7 +117,12 @@ local function ActionOnEnter(button)
         if button.underline then button.underline:Hide() end
     end
     if button._actionTooltip and ns.ShowCustomTooltip then
-        ns:ShowCustomTooltip(button, "ANCHOR_TOP", ns:T(button._actionTooltip))
+        local tipText = type(button._actionTooltip) == "function"
+            and button._actionTooltip(button)
+            or ns:T(button._actionTooltip)
+        if tipText and tipText ~= "" then
+            ns:ShowCustomTooltip(button, "ANCHOR_TOP", tipText)
+        end
     end
 end
 
@@ -126,7 +131,11 @@ local function ActionOnLeave(button)
     PositionActionIcon(button)
     button.actionIcon:SetAlpha(1)
     if button._actionIconOnly then
-        button.actionIcon:SetVertexColor(1, 1, 1, 1)
+        if (button._activeFilterCount or 0) > 0 then
+            button.actionIcon:SetVertexColor(0.22, 0.88, 1.0, 1)
+        else
+            button.actionIcon:SetVertexColor(1, 1, 1, 1)
+        end
         if button.underline then button.underline:Hide() end
     end
     if ns.HideCustomTooltip then ns:HideCustomTooltip(button) end

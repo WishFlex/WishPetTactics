@@ -292,6 +292,10 @@ function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
         local tabQueue = Theme:CreateActionButton(pm, 108, 24, "练级队列", "queue")
         tabQueue:SetPoint("LEFT", tabPets, "RIGHT", 6, 0)
         local filterBtn = Theme:CreateActionButton(pm, 32, 24, "筛选", "filter", "筛选宠物或练级队列", nil, true)
+        filterBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        filterBtn._actionTooltip = function(self)
+            return ns.GetFilterButtonTooltipText and ns:GetFilterButtonTooltipText(self._activeFilterCount, "筛选宠物或练级队列") or ns:T("筛选宠物或练级队列")
+        end
         filterBtn:SetPoint("RIGHT", -14, 0)
         filterBtn:SetPoint("TOP", tabPets, "TOP", 0, 0)
         pm.filterBtn = filterBtn
@@ -851,14 +855,18 @@ function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
                 self._suppressSearch = false
             end
 
-            local hasActiveFilter = false
-            if self.mode == "QUEUE" and ns.SearchFilter.IsQueueFilterActive then
-                hasActiveFilter = ns.SearchFilter:IsQueueFilterActive()
-            elseif self.mode == "PETS" and ns.SearchFilter.IsPetFilterActive then
-                hasActiveFilter = ns.SearchFilter:IsPetFilterActive()
+            local activeCount = 0
+            if self.mode == "QUEUE" and ns.SearchFilter.GetActiveQueueFilterCount then
+                activeCount = ns.SearchFilter:GetActiveQueueFilterCount()
+            elseif self.mode == "PETS" and ns.SearchFilter.GetActivePetFilterCount then
+                activeCount = ns.SearchFilter:GetActivePetFilterCount()
             end
+            local hasActiveFilter = activeCount > 0
             self.filterBtn:SetSelected(hasActiveFilter)
-            self.filterBtn:SetActionMarked(hasActiveFilter)
+            self.filterBtn:SetActionMarked(false)
+            if ns.UpdateFilterButtonState then
+                ns:UpdateFilterButtonState(self.filterBtn, activeCount)
+            end
         end
 
         function pm:RenderRows()
@@ -1004,7 +1012,13 @@ function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
             pm.offset = 0
             pm:Refresh()
         end)
-        filterBtn:SetScript("OnClick", function(btn)
+        filterBtn:SetScript("OnClick", function(btn, mouseButton)
+            if mouseButton == "RightButton" then
+                if ns.ResetFiltersAndRefresh then
+                    ns:ResetFiltersAndRefresh(pm.mode == "QUEUE")
+                end
+                return
+            end
             if pm.mode == "QUEUE" then
                 ns:ToggleQueueFilterMenu(btn)
             else

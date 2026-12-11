@@ -1,5 +1,16 @@
 # 更新说明 / Changelog
 
+## 6.2.23
+
+### 中文
+- 宠物列表与练级队列的筛选图标显示青色高亮和生效条件数量，右键可重置全部筛选。
+- 队伍右键菜单按功能分为四组，保留全部 12 项操作，移除多余的取消项。
+- 同步简体中文、繁体中文与英文提示及更新引导。
+
+### English
+- Pet list and leveling queue filters now show a cyan highlight and active filter count; right-click to reset all filters.
+- Organized all 12 team context menu actions into four sections and removed the redundant Cancel row.
+- Updated filter messages and the update guide in Simplified Chinese, Traditional Chinese, and English.
 ## 6.2.22
 
 ### 中文
