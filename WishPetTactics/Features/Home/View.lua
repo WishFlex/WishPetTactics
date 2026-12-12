@@ -238,6 +238,121 @@ local function EnsureQueueDragGhost()
     return ghost
 end
 
+-- The compact list and minimal picker have local searches. The drawer uses
+-- the saved keyword. Clearing a search must not reset the other two inputs.
+local function ClearListSearch(panel)
+    local box = panel.searchBox or panel.search
+    if box.searchClearButton then
+        box.searchClearButton:Click()
+    else
+        box:SetText("")
+        box:SetFocus()
+    end
+end
+
+function ns:BindListFilterButton(button, panel, localSearch)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button._tooltipMaxWidth = 360
+    local defaultText = button._actionTooltip
+    local function TooltipText()
+        return ns:GetFilterButtonTooltipText(panel.mode == "QUEUE", localSearch and localSearch:GetText(), defaultText)
+    end
+    if button.actionIcon then
+        button._actionTooltip = TooltipText
+    else
+        button:SetScript("OnEnter", function(self)
+            self.icon:SetVertexColor(0.22, 0.88, 1, 1)
+            ns:ShowCustomTooltip(self, "ANCHOR_TOP", TooltipText())
+        end)
+        button:SetScript("OnLeave", function(self)
+            if (self._activeFilterCount or 0) == 0 then self.icon:SetVertexColor(1, 1, 1, 1) end
+            ns:HideCustomTooltip(self)
+        end)
+        button:HookScript("OnHide", function(self) ns:HideCustomTooltip(self) end)
+    end
+    button:SetScript("OnClick", function(self, mouseButton)
+        ns:HideCustomTooltip(self)
+        local isQueue = panel.mode == "QUEUE"
+        if mouseButton == "RightButton" then
+            if localSearch and ns.SearchFilter:CountActive(isQueue, "") == 0 then
+                if localSearch:GetText() ~= "" then ClearListSearch(panel) end
+            else
+                ns:ResetFiltersAndRefresh(isQueue, localSearch and localSearch:GetText())
+            end
+        elseif isQueue then
+            ns:ToggleQueueFilterMenu(self)
+        else
+            ns:TogglePetFilterMenu(self)
+        end
+    end)
+end
+
+local function EmptyListMessage(panel, query, queueCount, ownedOnly)
+    if panel.mode == "TEAMS" then
+        if query ~= "" then return ns:T("没有符合条件的队伍。"), "SEARCH" end
+        if panel == ns.MainFrame.compactLeft then return ns:T("还没有队伍，点击左下方「新建队伍」开始。") end
+        return ns:T("没有符合条件的队伍。")
+    end
+    local isQueue = panel.mode == "QUEUE"
+    if isQueue then
+        if queueCount == 0 then return ns:T("练级队列为空，可一键导入未满级宠物。"), "IMPORT" end
+    else
+        local state = ns.SearchFilter:GetPetState()
+        if not state.showCollected and not state.showUncollected then
+            return ns:T("请至少选择一种收集状态。"), "RESET"
+        end
+        if ownedOnly and not state.showCollected then
+            return ns:T("此处只能选择已收集的宠物。"), "RESET"
+        end
+        if ns._petCacheDirty and (not ns._petCache or ns._petCache.entryCount == 0) then
+            return ns:T("正在读取宠物图鉴…")
+        end
+    end
+    if query ~= "" then
+        if isQueue then return ns:TF("队列共 %d 只，当前搜索无匹配结果。", queueCount), "SEARCH" end
+        return ns:T("当前搜索没有匹配的宠物。"), "SEARCH"
+    end
+    local count = ns.SearchFilter:CountActive(isQueue, "")
+    if count > 0 then
+        if isQueue then return ns:TF("队列共 %d 只，当前筛选结果为 0。", queueCount), "RESET" end
+        return ns:TF("没有符合当前 %d 项筛选条件的宠物。", count), "RESET"
+    end
+    if isQueue then return ns:T("队列中暂无符合当前筛选条件的宠物。") end
+    return ns:T("没有符合条件的宠物。")
+end
+
+function ns:UpdateListEmptyState(panel, empty, query, queueCount, ownedOnly)
+    local label = panel.emptyText or panel.empty
+    label:SetShown(empty)
+    local message, action
+    if empty then
+        message, action = EmptyListMessage(panel, strtrim(query or ""), queueCount, ownedOnly)
+        label:SetText(message)
+    end
+    if panel.queueImportBtn then panel.queueImportBtn:SetShown(action == "IMPORT") end
+    local recover = action == "SEARCH" or action == "RESET"
+    if recover and not panel.recoverButton then
+        local button = Theme:CreateFlatButton(panel.listBox or panel.list or panel, 200, 26, "", "PRIMARY")
+        button:SetPoint("TOP", label, "BOTTOM", 0, -10)
+        button:RegisterForClicks("LeftButtonUp")
+        button:SetScript("OnClick", function(self)
+            if self.action == "SEARCH" then
+                ClearListSearch(panel)
+            elseif self.action == "RESET" then
+                ns:ResetFiltersAndRefresh(panel.mode == "QUEUE", "")
+            end
+        end)
+        panel.recoverButton = button
+    end
+    if panel.recoverButton then
+        panel.recoverButton.action = action
+        panel.recoverButton:SetShown(recover)
+        if recover then
+            panel.recoverButton.text:SetText(action == "SEARCH" and ns:T("清除搜索") or ns:T("重置全部筛选"))
+        end
+    end
+end
+
 function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
     local f = ns.MainFrame
     if not f then return end
@@ -292,10 +407,7 @@ function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
         local tabQueue = Theme:CreateActionButton(pm, 108, 24, "练级队列", "queue")
         tabQueue:SetPoint("LEFT", tabPets, "RIGHT", 6, 0)
         local filterBtn = Theme:CreateActionButton(pm, 32, 24, "筛选", "filter", "筛选宠物或练级队列", nil, true)
-        filterBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        filterBtn._actionTooltip = function(self)
-            return ns.GetFilterButtonTooltipText and ns:GetFilterButtonTooltipText(self._activeFilterCount, "筛选宠物或练级队列") or ns:T("筛选宠物或练级队列")
-        end
+        ns:BindListFilterButton(filterBtn, pm)
         filterBtn:SetPoint("RIGHT", -14, 0)
         filterBtn:SetPoint("TOP", tabPets, "TOP", 0, 0)
         pm.filterBtn = filterBtn
@@ -846,27 +958,19 @@ function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
         end
 
         function pm:SyncFilterControls()
-            local qTbl = (ns.db and ns.db.queueFilterState) or ns.queueFilterState
-            local pTbl = (ns.db and ns.db.petFilterState) or ns.petFilterState
-            local wantKw = (self.mode == "QUEUE") and (qTbl and qTbl.keyword or "") or (pTbl and pTbl.keyword or "")
+            local isQueue = self.mode == "QUEUE"
+            local state = isQueue and ns.SearchFilter:GetQueueState() or ns.SearchFilter:GetPetState()
+            local wantKw = state.keyword or ""
             if not self.searchBox:HasFocus() and (self.searchBox:GetText() or "") ~= wantKw then
                 self._suppressSearch = true
                 self.searchBox:SetText(wantKw)
                 self._suppressSearch = false
             end
 
-            local activeCount = 0
-            if self.mode == "QUEUE" and ns.SearchFilter.GetActiveQueueFilterCount then
-                activeCount = ns.SearchFilter:GetActiveQueueFilterCount()
-            elseif self.mode == "PETS" and ns.SearchFilter.GetActivePetFilterCount then
-                activeCount = ns.SearchFilter:GetActivePetFilterCount()
-            end
-            local hasActiveFilter = activeCount > 0
-            self.filterBtn:SetSelected(hasActiveFilter)
+            local activeCount = ns.SearchFilter:CountActive(isQueue)
+            self.filterBtn:SetSelected(activeCount > 0)
             self.filterBtn:SetActionMarked(false)
-            if ns.UpdateFilterButtonState then
-                ns:UpdateFilterButtonState(self.filterBtn, activeCount)
-            end
+            ns:UpdateFilterButtonState(self.filterBtn, activeCount)
         end
 
         function pm:RenderRows()
@@ -956,10 +1060,9 @@ function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
                 end
             end
 
-            local queueCount = ns.Leveling and ns.Leveling.GetManualQueueCount and ns.Leveling:GetManualQueueCount() or 0
-            local showEmptyImport = isQueueMode and #dataList == 0 and queueCount == 0
-            if self.emptyText then self.emptyText:SetShown(showEmptyImport) end
-            if self.queueImportBtn then self.queueImportBtn:SetShown(showEmptyImport) end
+            local queueCount = isQueueMode and #dataList == 0 and ns.Leveling:GetManualQueueCount() or 0
+            local state = isQueueMode and ns.SearchFilter:GetQueueState() or ns.SearchFilter:GetPetState()
+            ns:UpdateListEmptyState(self, #dataList == 0, state.keyword, queueCount)
         end
 
         local drawerSearchTimer = nil
@@ -1012,27 +1115,9 @@ function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
             pm.offset = 0
             pm:Refresh()
         end)
-        filterBtn:SetScript("OnClick", function(btn, mouseButton)
-            if mouseButton == "RightButton" then
-                if ns.ResetFiltersAndRefresh then
-                    ns:ResetFiltersAndRefresh(pm.mode == "QUEUE")
-                end
-                return
-            end
-            if pm.mode == "QUEUE" then
-                ns:ToggleQueueFilterMenu(btn)
-            else
-                ns:TogglePetFilterMenu(btn)
-            end
-        end)
         local function ApplyDrawerSearch(kw, immediate)
-            if pm.mode == "QUEUE" then
-                if ns.db and ns.db.queueFilterState then ns.db.queueFilterState.keyword = kw end
-                ns.queueFilterState.keyword = kw
-            else
-                if ns.db and ns.db.petFilterState then ns.db.petFilterState.keyword = kw end
-                ns.petFilterState.keyword = kw
-            end
+            local state = pm.mode == "QUEUE" and ns.SearchFilter:GetQueueState() or ns.SearchFilter:GetPetState()
+            state.keyword = kw
             pm.offset = 0
             CancelDrawerSearchTimer()
             pm:SyncFilterControls()

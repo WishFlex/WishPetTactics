@@ -440,6 +440,7 @@ function ns:ShowCustomTooltip(owner, anchor, ...)
     end
 
     local contentWidth = math.max(1, math.ceil(maxW) + 2)
+    if owner._tooltipMaxWidth then contentWidth = math.min(contentWidth, owner._tooltipMaxWidth) end
     local screenWidth = UIParent:GetWidth() * UIParent:GetEffectiveScale() / tip:GetEffectiveScale()
     if screenWidth > 40 then contentWidth = math.min(contentWidth, screenWidth - 40) end
     local totalH = 12
@@ -467,6 +468,7 @@ function ns:ShowCustomTooltip(owner, anchor, ...)
         tip:SetPoint("BOTTOM", owner, "TOP", 0, 4)
     end
     tip:Show()
+    tip:Raise()
 end
 
 function ns:HideCustomTooltip(owner)

@@ -163,14 +163,17 @@ function ns:RefreshMinimalPicker()
     local pool = picker.itemPool or {}
     picker.itemPool = pool
 
+    -- The backup picker also uses ALL_PETS but must only return owned GUIDs.
+    local browsing = picker.mode == "ALL_PETS" and not picker.backupCallback and not picker.slot
     if picker.mode == "PETS" or picker.mode == "ALL_PETS" then
         local list = self.SearchFilter:GetFilteredPets(query) or {}
         local revision = self.SearchFilter:GetResultsRevision()
-        if picker.cachedMode ~= picker.mode or picker.cachedQuery ~= query or picker.cachedRevision ~= revision then
+        if picker.cachedMode ~= picker.mode or picker.cachedQuery ~= query
+            or picker.cachedRevision ~= revision or picker.cachedBrowsing ~= browsing then
             wipe(items)
             local count = 0
             for _, pet in ipairs(list) do
-                if pet.petID and pet.isCollected and pet.canBattle ~= false then
+                if pet.canBattle ~= false and ((pet.isCollected and pet.petID) or (browsing and not pet.isCollected)) then
                     count = count + 1
                     local entry = pool[count]
                     if not entry then
@@ -183,7 +186,7 @@ function ns:RefreshMinimalPicker()
                     items[count] = entry
                 end
             end
-            picker.cachedQuery, picker.cachedRevision = query, revision
+            picker.cachedQuery, picker.cachedRevision, picker.cachedBrowsing = query, revision, browsing
         end
     elseif picker.mode == "QUEUE" then
         local queueList = self.Leveling and self.Leveling.GetQueue and self.Leveling:GetQueue(query) or {}
@@ -253,6 +256,7 @@ function ns:RefreshMinimalPicker()
             row:Hide()
         else
             row:Show()
+            row.icon.icon:SetDesaturated(item.pet ~= nil and item.pet.isCollected == false)
             if item.team then
                 if row.favBadge then row.favBadge:Hide() end
                 if row.typeBg then row.typeBg:Hide() end
@@ -273,7 +277,9 @@ function ns:RefreshMinimalPicker()
                 if row.favBadge then row.favBadge:SetShown(pet.isFavorite == true) end
                 row.name:SetText(pet.name or T("未知宠物"))
                 local infoText
-                if picker.mode == "QUEUE" then
+                if not pet.isCollected then
+                    infoText = T("未收集 · 按住 Shift 查看详情")
+                elseif picker.mode == "QUEUE" then
                     local statusStr = ""
                     if pet.isDead then
                         statusStr = " · |cffff4444" .. T("阵亡") .. "|r"
@@ -300,28 +306,14 @@ function ns:RefreshMinimalPicker()
             if row.underline then row.underline:SetShown(row.selected) end
         end
     end
-    picker.empty:SetShown(#items == 0)
-    local queueCount = self.Leveling and self.Leveling.GetManualQueueCount and self.Leveling:GetManualQueueCount() or 0
-    local showQueueImport = (picker.mode == "QUEUE" and #items == 0 and queueCount == 0)
-    if picker.queueImportBtn then picker.queueImportBtn:SetShown(showQueueImport) end
-    if #items == 0 then
-        if picker.mode == "TEAMS" then
-            picker.empty:SetText(T("没有符合条件的队伍。"))
-        elseif picker.mode == "QUEUE" then
-            picker.empty:SetText(T(queueCount == 0 and "练级队列为空。" or "练级队列中没有宠物。"))
-        else
-            picker.empty:SetText(T("没有符合条件的宠物。"))
-        end
-    end
+    local queueCount = picker.mode == "QUEUE" and self.Leveling:GetManualQueueCount() or 0
+    self:UpdateListEmptyState(picker, #items == 0, query, queueCount, not browsing)
     picker.pageInfo:SetText(string.format("%d / %d", picker.page + 1, pages))
     if picker.filterBtn then
         local showFilter = picker.mode ~= "TEAMS"
         picker.filterBtn:SetShown(showFilter)
-        if showFilter and ns.UpdateFilterButtonState and ns.SearchFilter then
-            local activeCount = (picker.mode == "QUEUE")
-                and (ns.SearchFilter.GetActiveQueueFilterCount and ns.SearchFilter:GetActiveQueueFilterCount() or 0)
-                or (ns.SearchFilter.GetActivePetFilterCount and ns.SearchFilter:GetActivePetFilterCount() or 0)
-            ns:UpdateFilterButtonState(picker.filterBtn, activeCount)
+        if showFilter then
+            self:UpdateFilterButtonState(picker.filterBtn, self.SearchFilter:CountActive(picker.mode == "QUEUE", query))
         end
     end
     picker.prev:SetShown(picker.page > 0)
@@ -948,7 +940,6 @@ function ns:InitMinimalMode(f, header)
     picker.filterBtn = CreateFrame("Button", nil, picker)
     picker.filterBtn:SetSize(24, 24)
     picker.filterBtn:SetPoint("TOPRIGHT", picker, "TOPRIGHT", -29, -8)
-    picker.filterBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     picker.filterBtn.icon = picker.filterBtn:CreateTexture(nil, "ARTWORK")
     picker.filterBtn.icon:SetPoint("CENTER")
     Theme:ConfigureButtonIcon(picker.filterBtn.icon, ACTION_TEX_ROOT .. "filter.tga")
@@ -956,29 +947,7 @@ function ns:InitMinimalMode(f, header)
         local size = Theme:GetButtonIconSize(button, 24)
         button.icon:SetSize(size, size)
     end)
-    picker.filterBtn:SetScript("OnEnter", function(self)
-        self.icon:SetVertexColor(0.22, 0.88, 1, 1)
-        local tip = ns.GetFilterButtonTooltipText and ns:GetFilterButtonTooltipText(self._activeFilterCount, "筛选") or T("筛选")
-        ns:ShowCustomTooltip(self, "ANCHOR_TOP", tip)
-    end)
-    picker.filterBtn:SetScript("OnLeave", function(self)
-        if (self._activeFilterCount or 0) > 0 then
-            self.icon:SetVertexColor(0.22, 0.88, 1, 1)
-        else
-            self.icon:SetVertexColor(1, 1, 1, 1)
-        end
-        ns:HideCustomTooltip(self)
-    end)
-    picker.filterBtn:SetScript("OnClick", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            if ns.ResetFiltersAndRefresh then
-                ns:ResetFiltersAndRefresh(picker.mode == "QUEUE")
-            end
-            return
-        end
-        if picker.mode == "QUEUE" then ns:ToggleQueueFilterMenu(self)
-        elseif picker.mode == "PETS" or picker.mode == "ALL_PETS" then ns:TogglePetFilterMenu(self) end
-    end)
+    ns:BindListFilterButton(picker.filterBtn, picker, picker.search)
     picker.manage = Link(picker, "队伍管理 / 新建", 146, function()
         ns:CloseMinimalPicker()
         if ns:SetMainUIStyle("FULL") and ns.SetCompactLeftMode then

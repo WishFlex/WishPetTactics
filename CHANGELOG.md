@@ -1,5 +1,16 @@
 # 更新说明 / Changelog
 
+## 6.2.25
+
+### 中文
+- 悬停筛选按钮显示当前生效条件，空列表提供清除搜索或重置筛选操作。
+- 极简模式「所有宠物」可浏览未收集宠物，出战和备用宠选择仍限已收集宠物。
+- 统一宠物列表与练级队列的筛选默认值、计数、重置和缓存规则。
+
+### English
+- Hover over the filter button to review active conditions. Empty lists offer search clearing or filter reset.
+- Minimal mode's All Pets view can browse uncollected pets, while battle and backup selection still require collected pets.
+- Unified filter defaults, counts, resets, and cache signatures for pets and the leveling queue.
 ## 6.2.24
 
 ### 中文

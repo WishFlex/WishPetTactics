@@ -77,19 +77,11 @@ local function RefreshAfterFavoriteToggle()
 end
 
 local function GetPetFilterState()
-    if ns.db and type(ns.db.petFilterState) == "table" then
-        ns.petFilterState = ns.db.petFilterState
-        return ns.db.petFilterState
-    end
-    return ns.petFilterState
+    return ns.SearchFilter:GetPetState()
 end
 
 local function GetQueueFilterState()
-    if ns.db and type(ns.db.queueFilterState) == "table" then
-        ns.queueFilterState = ns.db.queueFilterState
-        return ns.db.queueFilterState
-    end
-    return ns.queueFilterState
+    return ns.SearchFilter:GetQueueState()
 end
 
 local function MarkTreeAndRoutesDirty()
@@ -916,6 +908,76 @@ local FILTER_SORTS = {
     { text = "按最大生命降序", val = "HEALTH" },
 }
 
+local filterOptions = {
+    expansion = FILTER_EXPANSIONS, rarity = FILTER_RARITIES, levelType = FILTER_LEVELS,
+    scriptFilter = FILTER_SCRIPTS, sortBy = FILTER_SORTS,
+}
+
+local function FilterOptionName(key, value)
+    if key == "petType" or key == "strongVs" or key == "toughVs" then
+        local family = Theme.PetTypes[value]
+        if family then return family.name end
+    elseif key == "marker" then
+        return _G["RAID_TARGET_" .. value] or (ns:T("标签 ") .. value)
+    elseif key == "source" and FILTER_SOURCES[value] then
+        return ns:T(FILTER_SOURCES[value])
+    elseif key == "similarSpecies" or key == "movesetSpecies" then
+        local meta = ns:GetSpeciesMeta(value)
+        if meta then return meta.name end
+    elseif key == "healthMode" then
+        if value == "ALIVE" then return ns:T("仅显示存活宠物") end
+        if value == "DEAD" then return ns:T("仅显示受伤或阵亡宠物") end
+    elseif filterOptions[key] then
+        for _, option in ipairs(filterOptions[key]) do
+            if option.val == value then return ns:T(option.text) end
+        end
+    end
+    return tostring(value)
+end
+
+local function QueueLevelText(state)
+    local lo, hi = ns.SearchFilter:QueueLevelBounds(state)
+    if lo > hi then return ns:T("等级范围无交集") end
+    return lo == hi and tostring(lo) or (lo .. "–" .. hi)
+end
+
+local function FilterDetail(rule, state, query)
+    local label = ns:T(rule.label)
+    if type(rule.default) == "boolean" then return label end
+    local key = rule.key
+    local value = state[key]
+    local description
+    if key == "keyword" then
+        description = strtrim(query or value):gsub("|", "||"):gsub("[\r\n]", " ")
+    elseif key == "levelRange" then
+        description = QueueLevelText(state)
+    elseif type(value) == "table" then
+        local selected = {}
+        for option, checked in pairs(value) do
+            if checked then selected[#selected + 1] = option end
+        end
+        table.sort(selected)
+        for i, option in ipairs(selected) do selected[i] = FilterOptionName(key, option) end
+        description = table.concat(selected, (ns.locale == "zhCN" or ns.locale == "zhTW") and "、" or ", ")
+    else
+        description = FilterOptionName(key, value)
+    end
+    return "|cff9ca3af" .. label .. "|r  " .. description
+end
+
+function ns:GetFilterButtonTooltipText(isQueue, query, defaultText)
+    local rules = {}
+    local count = self.SearchFilter:CountActive(isQueue, query, rules)
+    if count == 0 then return self:T(defaultText or "筛选") end
+    local state = isQueue and GetQueueFilterState() or GetPetFilterState()
+    local lines = { "|cff38dfff" .. self:TF("筛选 · 已启用 %d 项", count) .. "|r" }
+    for _, rule in ipairs(rules) do
+        lines[#lines + 1] = FilterDetail(rule, state, query)
+    end
+    lines[#lines + 1] = "|cff9ca3af" .. self:T("左键编辑筛选 · 右键重置全部筛选") .. "|r"
+    return table.concat(lines, "\n")
+end
+
 local MAIN_FILTER_DEFS = {
     { id = "COLLECTED",   label = "已收集宠物",             isCheck = true },
     { id = "ONLY_FAV",    label = "仅显示收藏宠物",           isCheck = true },
@@ -1076,7 +1138,7 @@ function ns:TogglePetFilterMenu(anchorBtn)
                 local val = selfBtn.optVal
                 local keepSubOpen = true
 
-                if key == "petType" or key == "strongVs" or key == "toughVs" or key == "source" or key == "expansion" or key == "rarity" or key == "marker" then
+                if ns.SearchFilter:IsMultiSelect(key) then
                     ns.SearchFilter:TogglePetFilterOption(st, key, val)
                 elseif key == "level" then
                     st.levelType = val
@@ -1189,14 +1251,8 @@ function ns:TogglePetFilterMenu(anchorBtn)
                 if id == "COLLECTED" then active = st.showCollected
                 elseif id == "ONLY_FAV" then active = st.onlyFav
                 elseif id == "UNCOLLECTED" then active = st.showUncollected
-                elseif id == "PET_TYPE" then active = ns.SearchFilter:IsPetFilterSelectionActive(st.petType)
-                elseif id == "STRONG_VS" then active = ns.SearchFilter:IsPetFilterSelectionActive(st.strongVs)
-                elseif id == "TOUGH_VS" then active = ns.SearchFilter:IsPetFilterSelectionActive(st.toughVs)
-                elseif id == "SOURCE" then active = ns.SearchFilter:IsPetFilterSelectionActive(st.source)
-                elseif id == "EXPANSION" then active = ns.SearchFilter:IsPetFilterSelectionActive(st.expansion)
-                elseif id == "RARITY" then active = ns.SearchFilter:IsPetFilterSelectionActive(st.rarity)
+                elseif ns.SearchFilter:IsMultiSelect(d.subKey) then active = ns.SearchFilter:IsPetFilterSelectionActive(st[d.subKey])
                 elseif id == "LEVEL" then active = (st.levelType ~= "ALL")
-                elseif id == "MARKER" then active = ns.SearchFilter:IsPetFilterSelectionActive(st.marker)
                 elseif id == "OTHER" then active = (st.healthMode ~= "ALL" or st.onlyInTeam or st.onlyTradable)
                 elseif id == "SCRIPT" then active = (st.scriptFilter ~= "NONE" or st.hasNotes)
                 elseif id == "SORT" then active = (st.sortBy ~= "DEFAULT")
@@ -1453,7 +1509,8 @@ function ns:ToggleQueueFilterMenu(anchorBtn)
                 local id = d.id
                 local active = false
                 if id == "SET_LV_FILTER" then
-                    active = (st.minLv ~= nil or st.maxLv ~= nil)
+                    local lo, hi = ns.SearchFilter:QueueLevelBounds(st)
+                    active = lo > 1 or hi < 25
                 elseif id == "SORT_RARITY" then active = hasRarity
                 elseif id == "SORT_ASC" then active = lvAsc
                 elseif id == "SORT_DESC" then active = lvDesc
@@ -1461,7 +1518,7 @@ function ns:ToggleQueueFilterMenu(anchorBtn)
                 r:SetSelected(active)
                 local stateDot = active and "|cff10b981●|r " or ""
                 if id == "SET_LV_FILTER" then
-                    local rangeStr = (st.minLv or st.maxLv) and ((st.minLv or 1) == (st.maxLv or 25) and tostring(st.minLv or 1) or ((st.minLv or 1) .. "-" .. (st.maxLv or 25))) or ns:T("全部未满级")
+                    local rangeStr = active and QueueLevelText(st) or ns:T("全部未满级")
                     r.text:SetText(stateDot .. ns:TF("设置筛选等级：%s", rangeStr))
                 else
                     r.text:SetText(stateDot .. ns:T(d.label))

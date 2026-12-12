@@ -2,14 +2,22 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.24"
+local UPDATE_VERSION = "6.2.25"
 local entries = {
+    {
+        title = {"查看筛选详情与恢复列表", "查看篩選詳情與恢復清單", "Review filters and restore results"},
+        detail = {"悬停漏斗可查看生效条件。列表为空时可根据提示清除搜索或重置筛选。", "游標移到漏斗上可查看生效條件。清單為空時可依提示清除搜尋或重設篩選。", "Hover over the funnel to review active filters. When no pets match, clear the search or reset filters from the list."},
+    },
+    {
+        title = {"极简模式浏览未收集宠物", "極簡模式瀏覽未收集寵物", "Browse uncollected pets in Minimal mode"},
+        detail = {"在「所有宠物」中勾选「未收集宠物」，按住 Shift 查看详情。出战与备用宠仍仅限已收集宠物。", "在「所有寵物」中勾選「未收集寵物」，按住 Shift 查看詳情。出戰與備用寵物仍限已收集寵物。", "Enable Uncollected Pets in All Pets and hold Shift for details. Battle and backup slots still require collected pets."},
+    },
+}
+local history = {
     {
         title = {"修复未收集宠物筛选", "修復未收藏寵物篩選", "Fixed the uncollected pet filter"},
         detail = {"插件筛选未收集宠物时不再受原生宠物手册的搜索和筛选限制。", "插件篩選未收藏寵物時不再受原生寵物手冊的搜尋和篩選限制。", "The addon's uncollected pet filter works independently of the default Pet Journal search and filters."},
     },
-}
-local history = {
     {
         title = {"筛选生效高亮与右键一键重置", "篩選生效高亮與右鍵一鍵重設", "Active filter highlight & right-click reset"},
         detail = {"宠物列表与练级队列启用筛选后，漏斗图标常亮青色并显示生效条件数量，悬停可查看数量，右键点击漏斗即可一键重置全部筛选。", "寵物清單與練級佇列啟用篩選後，漏斗圖示常亮青色並顯示生效條件數量，懸停可查看數量，右鍵點擊漏斗即可一鍵重設所有篩選。", "When filters are active in the pet list or leveling queue, the filter icon stays highlighted in cyan with an active count badge; right-click the icon to reset all filters immediately."},

@@ -1440,11 +1440,8 @@ function ns:RefreshCompactLeftPanel()
     left.clearLink:SetShown(left.mode == "QUEUE" and queueCount > 0)
     left.undoLink:SetShown(f.compactQueueUndo ~= nil and queueCount == 0 and left.mode ~= "TEAMS")
     left.filterLink:SetShown(not isTeamsMode)
-    if not isTeamsMode and ns.UpdateFilterButtonState and ns.SearchFilter then
-        local activeCount = (left.mode == "QUEUE")
-            and (ns.SearchFilter.GetActiveQueueFilterCount and ns.SearchFilter:GetActiveQueueFilterCount() or 0)
-            or (ns.SearchFilter.GetActivePetFilterCount and ns.SearchFilter:GetActivePetFilterCount() or 0)
-        ns:UpdateFilterButtonState(left.filterLink, activeCount)
+    if not isTeamsMode then
+        ns:UpdateFilterButtonState(left.filterLink, ns.SearchFilter:CountActive(left.mode == "QUEUE", left.searchBox:GetText()))
     end
     if left.collapseAllBtn then left.collapseAllBtn:SetShown(isTeamsMode) end
     if left.expandAllBtn then left.expandAllBtn:SetShown(isTeamsMode) end
@@ -1727,18 +1724,7 @@ function ns:RefreshCompactLeftPanel()
         end
     end
 
-    left.emptyText:SetShown(#items == 0)
-    local showQueueImport = (left.mode == "QUEUE" and #items == 0 and queueCount == 0)
-    if left.queueImportBtn then left.queueImportBtn:SetShown(showQueueImport) end
-    if #items == 0 then
-        if isTeamsMode then
-            left.emptyText:SetText(T(query == "" and "还没有队伍，点击左下方「新建队伍」开始。" or "没有符合条件的队伍。"))
-        elseif left.mode == "QUEUE" then
-            left.emptyText:SetText(T(queueCount == 0 and "练级队列为空，可一键导入未满级宠物。" or "队列中暂无符合当前筛选条件的宠物。"))
-        else
-            left.emptyText:SetText(T("没有符合条件的宠物。"))
-        end
-    end
+    ns:UpdateListEmptyState(left, #items == 0, query, queueCount)
     if not isTeamsMode then
         local hint
         if ns.db.activeTargetSlot then hint = T("点击宠物上阵 · 按住 Shift 查看详情 · Esc 取消")
@@ -2083,7 +2069,6 @@ function ns:InitHomeView(f, header)
     local filterBtn = CreateFrame("Button", nil, left)
     filterBtn:SetSize(24, 24)
     filterBtn:SetPoint("TOPRIGHT", -16, -51)
-    filterBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local filterArrow = filterBtn:CreateTexture(nil, "ARTWORK")
     filterArrow:SetPoint("CENTER", 0, 0)
     Theme:ConfigureButtonIcon(filterArrow, ACTION_TEX_ROOT .. "filter.tga")
@@ -2093,29 +2078,7 @@ function ns:InitHomeView(f, header)
         local size = Theme:GetButtonIconSize(button, 24)
         button.icon:SetSize(size, size)
     end)
-    filterBtn:SetScript("OnEnter", function(self)
-        filterArrow:SetVertexColor(0.22, 0.88, 1.0, 1)
-        local tip = ns.GetFilterButtonTooltipText and ns:GetFilterButtonTooltipText(self._activeFilterCount, "筛选") or T("筛选")
-        ns:ShowCustomTooltip(self, "ANCHOR_TOP", tip)
-    end)
-    filterBtn:SetScript("OnLeave", function(self)
-        if (self._activeFilterCount or 0) > 0 then
-            filterArrow:SetVertexColor(0.22, 0.88, 1.0, 1)
-        else
-            filterArrow:SetVertexColor(1, 1, 1, 1)
-        end
-        ns:HideCustomTooltip(self)
-    end)
-    filterBtn:SetScript("OnClick", function(button, mouseButton)
-        if mouseButton == "RightButton" then
-            if ns.ResetFiltersAndRefresh then
-                ns:ResetFiltersAndRefresh(left.mode == "QUEUE")
-            end
-            return
-        end
-        if left.mode == "QUEUE" then ns:ToggleQueueFilterMenu(button)
-        else ns:TogglePetFilterMenu(button) end
-    end)
+    ns:BindListFilterButton(filterBtn, left, searchBox)
     left.filterLink = filterBtn
     local function OnLeftWheel(_, delta)
         local currentOffset = left.offset or 0

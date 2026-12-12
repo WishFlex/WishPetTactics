@@ -1,6 +1,5 @@
 local ADDON_NAME, ns = ...
 
-ns.SearchFilter = {}
 ns.Leveling     = {}
 ns.AutoRouting  = {}
 ns.ScriptEngine = {}
@@ -120,102 +119,6 @@ ns.teamFilterState = ns.teamFilterState or {
     sortBy   = "TARGET_NAME",
 }
 
-ns.petFilterState = ns.petFilterState or {
-    keyword         = "",
-    showCollected   = true,
-    onlyFav         = false,
-    showUncollected = false,
-    petType         = -1,
-    strongVs        = -1,
-    toughVs         = -1,
-    source          = -1,
-    expansion       = -1,
-    rarity          = -1,
-    levelType       = "ALL",
-    marker          = -1,
-    healthMode      = "ALL",
-    onlyInTeam      = false,
-    onlyTradable    = false,
-    hasNotes        = false,
-    scriptFilter    = "NONE",
-    sortBy          = "DEFAULT",
-    similarSpecies  = nil,
-    movesetSpecies  = nil,
-}
-
-ns.queueFilterState = ns.queueFilterState or {
-    keyword      = "",
-    levelRange   = "ALL",
-    rarity       = -1,
-    petType      = -1,
-    skipDead     = true,
-    onlyFav      = false,
-}
-
-local function GetActiveQueueFilterTable()
-    local state = (ns.db and type(ns.db.queueFilterState) == "table") and ns.db.queueFilterState or ns.queueFilterState
-    -- Old saved filters are ignored and cleared, but breed labels remain visible.
-    state.breed = nil
-    ns.queueFilterState = state
-    return state
-end
-
-local function GetActivePetFilterTable()
-    local state = (ns.db and type(ns.db.petFilterState) == "table") and ns.db.petFilterState or ns.petFilterState
-    state.breed = nil
-    if state.scriptFilter == "SPEED300" or state.scriptFilter == "POWER300" or state.scriptFilter == "HEALTH1500" then
-        state.scriptFilter = "NONE"
-    end
-    ns.petFilterState = state
-    return state
-end
-
--- Pet-list categories accept legacy scalar saves and new sets of checked values.
--- An empty selection means unrestricted; choices in one category are ORed.
-function ns.SearchFilter:IsPetFilterSelectionActive(selection)
-    if type(selection) == "table" then
-        for _, checked in pairs(selection) do
-            if checked then return true end
-        end
-        return false
-    end
-    return selection ~= nil and selection ~= -1
-end
-
-function ns.SearchFilter:IsPetFilterOptionSelected(selection, value)
-    if value == -1 then return not self:IsPetFilterSelectionActive(selection) end
-    if type(selection) == "table" then return selection[value] == true end
-    return selection == value
-end
-
-function ns.SearchFilter:TogglePetFilterOption(state, key, value)
-    if value == -1 then state[key] = -1; return end
-    local old = state[key]
-    local selected = {}
-    if type(old) == "table" then
-        for option, checked in pairs(old) do
-            if checked then selected[option] = true end
-        end
-    elseif old ~= nil and old ~= -1 then
-        selected[old] = true
-    end
-    selected[value] = not selected[value] or nil
-    state[key] = next(selected) and selected or -1
-end
-
-function ns.SearchFilter:MatchPetFilterSelection(selection, value, matcher)
-    if not self:IsPetFilterSelectionActive(selection) then return true end
-    if type(selection) ~= "table" then
-        if matcher then return matcher(self, value, selection) end
-        return value == selection
-    end
-    if not matcher then return selection[value] == true end
-    for option, checked in pairs(selection) do
-        if checked and matcher(self, value, option) then return true end
-    end
-    return false
-end
-
 function ns.SearchFilter:MatchPetSource(sourceText, source)
     local keyword = strlower(ns:GetLocalizedSourceKeyword(source))
     return keyword == "" or string.find(sourceText, keyword, 1, true) ~= nil
@@ -289,131 +192,14 @@ local function ClearFilterSearchInputs(mode)
 end
 
 function ns.SearchFilter:ResetPetFilters()
-    local st = GetActivePetFilterTable()
-    st.keyword         = ""
-    st.showCollected   = true
-    st.onlyFav         = false
-    st.showUncollected = false
-    st.petType         = -1
-    st.strongVs        = -1
-    st.toughVs         = -1
-    st.source          = -1
-    st.expansion       = -1
-    st.rarity          = -1
-    st.levelType       = "ALL"
-    st.marker          = -1
-    st.healthMode      = "ALL"
-    st.onlyInTeam      = false
-    st.onlyTradable    = false
-    st.hasNotes        = false
-    st.scriptFilter    = "NONE"
-    st.sortBy          = "DEFAULT"
-    st.similarSpecies  = nil
-    st.movesetSpecies  = nil
+    self:ApplyDefaults(false, self:GetPetState())
     ClearFilterSearchInputs("PETS")
 end
 
 function ns.SearchFilter:ResetQueueFilters()
-    local st = GetActiveQueueFilterTable()
+    self:ApplyDefaults(true, self:GetQueueState())
     if ns.db and ns.db.settings then ns.db.settings.levelingRule = "MANUAL" end
-    st.keyword    = ""
-    st.levelRange = "ALL"
-    st.minLv      = nil
-    st.maxLv      = nil
-    st.rarity     = -1
-    st.petType    = -1
-    st.skipDead   = true
-    st.onlyFav    = false
     ClearFilterSearchInputs("QUEUE")
-end
-
-function ns.SearchFilter:IsQueueFilterActive()
-    local st = GetActiveQueueFilterTable()
-    if not st then return false end
-    return (st.keyword and strtrim(st.keyword) ~= "")
-        or (st.levelRange and st.levelRange ~= "ALL")
-        or (st.minLv and st.minLv > 1)
-        or (st.maxLv and st.maxLv < 25)
-        or (st.rarity and st.rarity ~= -1)
-        or (st.petType and st.petType ~= -1)
-        or (st.onlyFav == true)
-        or (st.skipDead == false)
-end
-
-function ns.SearchFilter:IsPetFilterActive()
-    local st = GetActivePetFilterTable()
-    if not st then return false end
-    return (st.keyword and strtrim(st.keyword) ~= "")
-        or (st.showCollected == false)
-        or (st.onlyFav == true)
-        or (st.showUncollected == true)
-        or self:IsPetFilterSelectionActive(st.petType)
-        or self:IsPetFilterSelectionActive(st.strongVs)
-        or self:IsPetFilterSelectionActive(st.toughVs)
-        or self:IsPetFilterSelectionActive(st.source)
-        or self:IsPetFilterSelectionActive(st.expansion)
-        or self:IsPetFilterSelectionActive(st.rarity)
-        or (st.levelType and st.levelType ~= "ALL")
-        or self:IsPetFilterSelectionActive(st.marker)
-        or (st.healthMode and st.healthMode ~= "ALL")
-        or (st.onlyInTeam == true)
-        or (st.onlyTradable == true)
-        or (st.hasNotes == true)
-        or (st.scriptFilter and st.scriptFilter ~= "NONE")
-        or (st.sortBy and st.sortBy ~= "DEFAULT")
-        or (st.similarSpecies ~= nil)
-        or (st.movesetSpecies ~= nil)
-end
-
-function ns.SearchFilter:GetActiveQueueFilterCount()
-    local st = GetActiveQueueFilterTable()
-    if not st then return 0 end
-    local count = 0
-    if st.keyword and strtrim(st.keyword) ~= "" then count = count + 1 end
-    if (st.levelRange and st.levelRange ~= "ALL")
-        or (st.minLv and st.minLv > 1)
-        or (st.maxLv and st.maxLv < 25) then
-        count = count + 1
-    end
-    if st.rarity and st.rarity ~= -1 then count = count + 1 end
-    if st.petType and st.petType ~= -1 then count = count + 1 end
-    if st.onlyFav == true then count = count + 1 end
-    if st.skipDead == false then count = count + 1 end
-    return count
-end
-
-function ns.SearchFilter:GetActivePetFilterCount()
-    local st = GetActivePetFilterTable()
-    if not st then return 0 end
-    local count = 0
-    if st.keyword and strtrim(st.keyword) ~= "" then count = count + 1 end
-    if st.showCollected == false then count = count + 1 end
-    if st.onlyFav == true then count = count + 1 end
-    if st.showUncollected == true then count = count + 1 end
-    if self:IsPetFilterSelectionActive(st.petType) then count = count + 1 end
-    if self:IsPetFilterSelectionActive(st.strongVs) then count = count + 1 end
-    if self:IsPetFilterSelectionActive(st.toughVs) then count = count + 1 end
-    if self:IsPetFilterSelectionActive(st.source) then count = count + 1 end
-    if self:IsPetFilterSelectionActive(st.expansion) then count = count + 1 end
-    if self:IsPetFilterSelectionActive(st.rarity) then count = count + 1 end
-    if st.levelType and st.levelType ~= "ALL" then count = count + 1 end
-    if self:IsPetFilterSelectionActive(st.marker) then count = count + 1 end
-    if st.healthMode and st.healthMode ~= "ALL" then count = count + 1 end
-    if st.onlyInTeam == true then count = count + 1 end
-    if st.onlyTradable == true then count = count + 1 end
-    if st.hasNotes == true then count = count + 1 end
-    if st.scriptFilter and st.scriptFilter ~= "NONE" then count = count + 1 end
-    if st.sortBy and st.sortBy ~= "DEFAULT" then count = count + 1 end
-    if st.similarSpecies ~= nil then count = count + 1 end
-    if st.movesetSpecies ~= nil then count = count + 1 end
-    return count
-end
-
-function ns:GetFilterButtonTooltipText(activeCount, defaultText)
-    if (activeCount or 0) > 0 then
-        return self:TF("筛选 · 已启用 %d 项（右键重置）", activeCount)
-    end
-    return self:T(defaultText or "筛选")
 end
 
 function ns:UpdateFilterButtonState(button, activeCount)
@@ -448,10 +234,8 @@ function ns:UpdateFilterButtonState(button, activeCount)
     end
 end
 
-function ns:ResetFiltersAndRefresh(isQueue)
-    if not self.SearchFilter then return end
-    local activeCount = isQueue and self.SearchFilter:GetActiveQueueFilterCount() or self.SearchFilter:GetActivePetFilterCount()
-    if activeCount <= 0 then return end
+function ns:ResetFiltersAndRefresh(isQueue, query)
+    if self.SearchFilter:CountActive(isQueue, query) == 0 then return end
     if isQueue then
         self.SearchFilter:ResetQueueFilters()
     else
@@ -757,33 +541,6 @@ local filteredResultRevision = 0
 
 -- Filter state is mutable (including saved profiles); a small deterministic key
 -- avoids rescanning the journal on scroll, page changes or repeated UI refreshes.
-local filterSignatureParts = {}
-local filterKeys = {
-    "keyword", "showCollected", "onlyFav", "showUncollected", "petType",
-    "strongVs", "toughVs", "source", "expansion", "rarity", "levelType",
-    "marker", "healthMode", "onlyInTeam", "onlyTradable", "hasNotes",
-    "scriptFilter", "sortBy", "similarSpecies", "movesetSpecies",
-}
-local function BuildPetFilterSignature(state, keywordOverride)
-    for i, key in ipairs(filterKeys) do
-        local value = state[key]
-        if key == "keyword" and keywordOverride ~= nil then value = keywordOverride end
-        if type(value) == "table" then
-            -- Multi-select categories have a small bounded integer domain.
-            local bits = 0
-            for k, checked in pairs(value) do
-                if checked and type(k) == "number" and k >= 1 and k <= 32 then
-                    bits = bits + 2 ^ (k - 1)
-                end
-            end
-            filterSignatureParts[i] = tostring(bits)
-        else
-            filterSignatureParts[i] = tostring(value)
-        end
-    end
-    return table.concat(filterSignatureParts, "\31")
-end
-
 -- 筛选结果持续偏小才释放表池尾部，给短暂搜索保留复用机会。
 local resultTrimPending = {}
 local function ScheduleResultPoolTrim(pool, results)
@@ -856,8 +613,8 @@ end
 
 function ns.SearchFilter:GetFilteredPets(keywordOverride)
     local cache = ns:GetPetJournalCache()
-    local state = GetActivePetFilterTable()
-    local signature = BuildPetFilterSignature(state, keywordOverride)
+    local state = self:GetPetState()
+    local signature = self:Signature(false, state, keywordOverride)
     local journalRevision = ns._petJournalRevision or 0
     local listRevision = ns._petListResultRevision or 0
     local routeRevision = state.onlyInTeam and (ns._routeRevision or 0) or 0
@@ -1019,6 +776,7 @@ function ns.SearchFilter:GetFilteredPets(keywordOverride)
                         petRowPool[poolIdx] = row
                     end
                     row.petID       = isCollected and petID or nil
+                    row.displayID   = nil -- A reused row may have cached another species' model.
                     row.speciesID   = speciesID
                     row.isCollected = isCollected and true or false
                     row.name        = dispName
@@ -1057,13 +815,16 @@ function ns.SearchFilter:GetFilteredPets(keywordOverride)
     activePetSearchActive = (kw ~= "")
     table.sort(filteredResults, CompareFilteredPets)
     ScheduleResultPoolTrim(petRowPool, filteredResults)
+    -- Views must also discard old rows when the journal temporarily returns zero.
+    filteredResultRevision = filteredResultRevision + 1
     -- Do not cache the empty journal while login is still loading.
     if not ns._petCacheDirty and entryCount > 0 then
         filteredCacheSignature = signature
         filteredCacheJournalRevision = journalRevision
         filteredCacheListRevision = listRevision
         filteredCacheRouteRevision = routeRevision
-        filteredResultRevision = filteredResultRevision + 1
+    else
+        filteredCacheSignature = nil
     end
     return filteredResults
 end
@@ -1074,7 +835,7 @@ end
 
 function ns.SearchFilter:RefreshResultHealth(results)
     if results ~= filteredResults or ns._petCacheDirty then return false end
-    local healthMode = GetActivePetFilterTable().healthMode
+    local healthMode = self:GetPetState().healthMode
     if healthMode == "ALIVE" or healthMode == "DEAD" then return false end
     -- 名称排序只比较名称和宠物 ID；其他模式可能按阵亡状态调整顺序。
     local refreshed = UpdateResultHealth(results, activePetSortMode ~= "NAME", CompareFilteredPets)
@@ -1317,17 +1078,13 @@ end
 -- Health must be checked live before battle; iterate only explicit queue IDs.
 local function FindLivingQueuePet()
     if ns.Leveling:PruneManualQueue() == 0 then return false end
-    local qState = GetActiveQueueFilterTable()
+    local qState = ns.SearchFilter:GetQueueState()
+    local minLv, maxLv = ns.SearchFilter:QueueLevelBounds(qState)
     local kw = strlower(strtrim(qState.keyword or ""))
     for _, petID in ipairs(ns.db.manualQueueOrder or {}) do
         local speciesID, customName, level, _, _, _, isFavorite, speciesName, _, petType, _, _, _, _, canBattle = C_PetJournal.GetPetInfoByPetID(petID)
         if speciesID and canBattle ~= false and level and level < 25 then
-            local pass = true
-            if qState.minLv and level < qState.minLv then pass = false end
-            if qState.maxLv and level > qState.maxLv then pass = false end
-            if qState.levelRange == "LV1_10" and level > 10 then pass = false
-            elseif qState.levelRange == "LV11_20" and (level < 11 or level > 20) then pass = false
-            elseif qState.levelRange == "LV21_24" and level < 21 then pass = false end
+            local pass = level >= minLv and level <= maxLv
             if pass and qState.petType ~= -1 and (petType or 1) ~= qState.petType then pass = false end
             if pass and qState.onlyFav and not isFavorite then pass = false end
             if pass then
@@ -1362,10 +1119,7 @@ local queueCacheOrder, queueCacheJournal, queueCacheList, queueCacheSignature
 local queueCacheSnapshot = {}
 
 local function QueueCacheMatches(order, state, keywordOverride)
-    local keyword = keywordOverride ~= nil and keywordOverride or state.keyword or ""
-    local signature = table.concat({keyword, state.levelRange or "ALL", tostring(state.minLv or 1), tostring(state.maxLv or 25), tostring(state.rarity),
-        tostring(state.petType), tostring(state.skipDead), tostring(state.onlyFav),
-        ns.db.settings.levelingRule or "MANUAL"}, "\031")
+    local signature = ns.SearchFilter:Signature(true, state, keywordOverride)
     if order ~= queueCacheOrder or (ns._petJournalRevision or 0) ~= queueCacheJournal
         or (ns._petListResultRevision or 0) ~= queueCacheList or #order ~= #queueCacheSnapshot
         or signature ~= queueCacheSignature then return false, signature end
@@ -1420,11 +1174,12 @@ function ns.Leveling:GetQueue(keywordOverride)
     end
     -- PruneManualQueue detects even in-place reordering. Journal and list revisions
     -- invalidate pet data, while the signature tracks every queue filter.
-    local qState = GetActiveQueueFilterTable()
+    local qState = ns.SearchFilter:GetQueueState()
     local hit, signature = QueueCacheMatches(order, qState, keywordOverride)
     if hit then return queueResults end
     wipe(queueResults)
     wipe(priorityRankPool)
+    local minLv, maxLv = ns.SearchFilter:QueueLevelBounds(qState)
     local kw = strlower(strtrim(keywordOverride ~= nil and keywordOverride or qState.keyword or ""))
     local petMarkers = ns.db and ns.db.petMarkers or nil
     local petNotes   = ns.db and ns.db.petNotes or nil
@@ -1440,14 +1195,7 @@ function ns.Leveling:GetQueue(keywordOverride)
         if speciesID and canBattle ~= false and level and level < 25 then
             local pType = petType or 1
             local isFav = isFavorite and true or false
-            local pass = true
-            if qState.minLv and level < qState.minLv then pass = false end
-            if qState.maxLv and level > qState.maxLv then pass = false end
-
-            if qState.levelRange == "LV1_10" and level > 10 then pass = false
-            elseif qState.levelRange == "LV11_20" and (level < 11 or level > 20) then pass = false
-            elseif qState.levelRange == "LV21_24" and level < 21 then pass = false end
-
+            local pass = level >= minLv and level <= maxLv
             if pass and qState.petType ~= -1 and pType ~= qState.petType then pass = false end
             if pass and qState.onlyFav and not isFav then pass = false end
 
