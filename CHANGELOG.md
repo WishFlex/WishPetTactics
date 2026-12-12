@@ -1,5 +1,13 @@
 # 更新说明 / Changelog
 
+## 6.2.24
+
+### 中文
+- 修复「未收集宠物」筛选因原生宠物手册过滤而显示空列表的问题。读取图鉴后会恢复原生搜索和筛选设置。
+
+### English
+- Fixed the Uncollected Pets filter returning an empty list when the default Pet Journal hid those pets. The default search and filters are restored after reading the journal.
+
 ## 6.2.23
 
 ### 中文

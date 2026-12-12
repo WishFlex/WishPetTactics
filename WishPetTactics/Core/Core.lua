@@ -286,83 +286,95 @@ function ns:GetPetJournalCache()
     local entries = cache.entries
     local entryCount = 0
 
-    -- 若暴雪原生宠物手册未打开且筛选器处于过滤状态，自动恢复全量视图，防止 GetNumPets 返回 0 或残缺列表
-    if C_PetJournal and not (PetJournal and PetJournal:IsShown()) then
-        local curNum = C_PetJournal.GetNumPets() or 0
-        local ownedList = C_PetJournal.GetOwnedPetIDs and C_PetJournal.GetOwnedPetIDs()
-        local ownedCount = ownedList and #ownedList or 0
-        local needsReset = (ownedCount > 0 and curNum < ownedCount)
-        if not needsReset and C_PetJournal.IsFilterChecked then
-            if LE_PET_JOURNAL_FILTER_COLLECTED and not C_PetJournal.IsFilterChecked(LE_PET_JOURNAL_FILTER_COLLECTED) then
-                needsReset = true
-            elseif LE_PET_JOURNAL_FILTER_NOT_COLLECTED and not C_PetJournal.IsFilterChecked(LE_PET_JOURNAL_FILTER_NOT_COLLECTED) then
-                needsReset = true
-            end
-        end
-        if needsReset then
-            self._suppressJournalFilterEvent = true
-            pcall(function()
-                if C_PetJournal.ClearSearchFilter then C_PetJournal.ClearSearchFilter() end
-                if C_PetJournal.SetFilterChecked then
-                    if LE_PET_JOURNAL_FILTER_COLLECTED then C_PetJournal.SetFilterChecked(LE_PET_JOURNAL_FILTER_COLLECTED, true) end
-                    if LE_PET_JOURNAL_FILTER_NOT_COLLECTED then C_PetJournal.SetFilterChecked(LE_PET_JOURNAL_FILTER_NOT_COLLECTED, true) end
-                end
-                if C_PetJournal.SetAllPetTypesChecked then C_PetJournal.SetAllPetTypesChecked(true) end
-                if C_PetJournal.SetAllPetSourcesChecked then C_PetJournal.SetAllPetSourcesChecked(true) end
-            end)
-            self._suppressJournalFilterEvent = false
+    -- The indexed journal reflects Blizzard's search and filters. Read a full
+    -- snapshot, then restore the player's settings before using our own filters.
+    local journal = C_PetJournal
+    local restore = {}
+    local function EnableFilter(get, set, id)
+        if get and set and id ~= nil and get(id) == false then
+            restore[#restore + 1] = function() set(id, false) end
+            set(id, true)
         end
     end
-
-    local numPets = C_PetJournal.GetNumPets() or 0
-    for i = 1, numPets do
-        local petID, speciesID, isCollected, customName, level, isFavorite, _, speciesName, icon, petType, _, sourceText, _, _, canBattle, isTradable = C_PetJournal.GetPetInfoByIndex(i)
-        if speciesID and canBattle then
-            entryCount = entryCount + 1
-            local entry = journalEntryPool[entryCount]
-            if not entry then
-                entry = {}
-                journalEntryPool[entryCount] = entry
+    local previousSuppression = self._suppressJournalFilterEvent
+    self._suppressJournalFilterEvent = true
+    local ok, scanError = pcall(function()
+        if journal.GetSearchFilter and journal.SetSearchFilter and journal.ClearSearchFilter then
+            local search = journal.GetSearchFilter()
+            if search and search ~= "" then
+                restore[#restore + 1] = function() journal.SetSearchFilter(search) end
+                journal.ClearSearchFilter()
             end
-            entry.petID       = petID
-            entry.speciesID   = speciesID
-            entry.isCollected = isCollected and true or false
-            entry.customName  = customName
-            entry.level       = level or 1
-            entry.isFavorite  = isFavorite and true or false
-            entry.speciesName = speciesName
-            entry.icon        = icon
-            entry.petType     = petType or 1
-            entry.sourceText  = sourceText or ""
-            entry.isTradable  = isTradable and true or false
-            entry._statsLoaded = false
-            entries[entryCount] = entry
+        end
+        EnableFilter(journal.IsFilterChecked, journal.SetFilterChecked, LE_PET_JOURNAL_FILTER_COLLECTED)
+        EnableFilter(journal.IsFilterChecked, journal.SetFilterChecked, LE_PET_JOURNAL_FILTER_NOT_COLLECTED)
+        EnableFilter(journal.IsFilterChecked, journal.SetFilterChecked, LE_PET_JOURNAL_FILTER_TYPE_BATTLE_PETS)
+        for i = 1, (journal.GetNumPetTypes and journal.GetNumPetTypes() or 10) do
+            EnableFilter(journal.IsPetTypeChecked, journal.SetPetTypeFilter, i)
+        end
+        for i = 1, (journal.GetNumPetSources and journal.GetNumPetSources() or 0) do
+            EnableFilter(journal.IsPetSourceChecked, journal.SetPetSourceChecked, i)
+        end
 
-            if isCollected and petID then
-                local lv = math.min(63, math.max(1, level or 1))
-                cache.collected[speciesID] = true
-                if lv > (cache.maxLvBySpecies[speciesID] or 0) then
-                    cache.maxLvBySpecies[speciesID] = lv
+        local numPets = C_PetJournal.GetNumPets() or 0
+        for i = 1, numPets do
+            local petID, speciesID, isCollected, customName, level, isFavorite, _, speciesName, icon, petType, _, sourceText, _, _, canBattle, isTradable = C_PetJournal.GetPetInfoByIndex(i)
+            if speciesID and canBattle then
+                entryCount = entryCount + 1
+                local entry = journalEntryPool[entryCount]
+                if not entry then
+                    entry = {}
+                    journalEntryPool[entryCount] = entry
                 end
+                entry.petID       = petID
+                entry.speciesID   = speciesID
+                entry.isCollected = isCollected and true or false
+                entry.customName  = customName
+                entry.level       = level or 1
+                entry.isFavorite  = isFavorite and true or false
+                entry.speciesName = speciesName
+                entry.icon        = icon
+                entry.petType     = petType or 1
+                entry.sourceText  = sourceText or ""
+                entry.isTradable  = isTradable and true or false
+                entry._statsLoaded = false
+                entries[entryCount] = entry
 
-                local list = cache.bySpecies[speciesID]
-                if not list then
-                    list = speciesListPool[speciesID]
-                    if not list then
-                        list = {}
-                        speciesListPool[speciesID] = list
+                if isCollected and petID then
+                    local lv = math.min(63, math.max(1, level or 1))
+                    cache.collected[speciesID] = true
+                    if lv > (cache.maxLvBySpecies[speciesID] or 0) then
+                        cache.maxLvBySpecies[speciesID] = lv
                     end
-                    cache.bySpecies[speciesID] = list
-                end
-                list[#list + 1] = petID
 
-                cache.packedPet[petID] = speciesID * 64 + lv
-                if customName and customName ~= "" then
-                    cache.customNames[petID] = customName
+                    local list = cache.bySpecies[speciesID]
+                    if not list then
+                        list = speciesListPool[speciesID]
+                        if not list then
+                            list = {}
+                            speciesListPool[speciesID] = list
+                        end
+                        cache.bySpecies[speciesID] = list
+                    end
+                    list[#list + 1] = petID
+
+                    cache.packedPet[petID] = speciesID * 64 + lv
+                    if customName and customName ~= "" then
+                        cache.customNames[petID] = customName
+                    end
                 end
             end
         end
+
+    end)
+    for i = #restore, 1, -1 do
+        local restored, restoreError = pcall(restore[i])
+        if not restored and ok then
+            ok, scanError = false, restoreError
+        end
     end
+    self._suppressJournalFilterEvent = previousSuppression
+    if not ok then error(scanError, 0) end
 
     -- 兜底补齐：利用不受暴雪筛选器影响的 GetOwnedPetIDs() 补录所有遗漏的已拥有宠物
     if C_PetJournal and C_PetJournal.GetOwnedPetIDs then
