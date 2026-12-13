@@ -152,7 +152,7 @@ function ns:RefreshMinimalPicker()
     local query = strlower(strtrim(picker.search:GetText() or ""))
     if picker.searchHint then
         if picker.mode == "TEAMS" then
-            picker.searchHint:SetText(T("搜索队伍 / 分组..."))
+            picker.searchHint:SetText(T("搜索队伍 / 目标 / 分组 / 宠物..."))
         elseif picker.mode == "QUEUE" then
             picker.searchHint:SetText(T("搜索队列宠物..."))
         else
@@ -165,60 +165,35 @@ function ns:RefreshMinimalPicker()
 
     -- The backup picker also uses ALL_PETS but must only return owned GUIDs.
     local browsing = picker.mode == "ALL_PETS" and not picker.backupCallback and not picker.slot
-    if picker.mode == "PETS" or picker.mode == "ALL_PETS" then
-        local list = self.SearchFilter:GetFilteredPets(query) or {}
-        local revision = self.SearchFilter:GetResultsRevision()
+    if picker.mode ~= "TEAMS" then
+        local list, revision = self:GetHomePetList(picker.mode, query)
+        local queue = picker.mode == "QUEUE"
         if picker.cachedMode ~= picker.mode or picker.cachedQuery ~= query
             or picker.cachedRevision ~= revision or picker.cachedBrowsing ~= browsing then
             wipe(items)
             local count = 0
             for _, pet in ipairs(list) do
-                if pet.canBattle ~= false and ((pet.isCollected and pet.petID) or (browsing and not pet.isCollected)) then
+                if (queue and pet.petID) or (not queue and pet.canBattle ~= false
+                    and ((pet.isCollected and pet.petID) or (browsing and not pet.isCollected))) then
                     count = count + 1
-                    local entry = pool[count]
-                    if not entry then
-                        entry = {}
-                        pool[count] = entry
-                    end
-                    entry.pet = pet
-                    entry.team = nil
-                    entry.teamIndex = nil
-                    items[count] = entry
+                    local entry = pool[count] or {}
+                    pool[count], items[count] = entry, entry
+                    entry.pet, entry.team, entry.teamIndex = pet, nil, nil
                 end
             end
             picker.cachedQuery, picker.cachedRevision, picker.cachedBrowsing = query, revision, browsing
         end
-    elseif picker.mode == "QUEUE" then
-        local queueList = self.Leveling and self.Leveling.GetQueue and self.Leveling:GetQueue(query) or {}
-        local queueRev = ((self.Leveling and self.Leveling.GetQueueRevision and self.Leveling:GetQueueRevision()) or 0) * 10000 + #(self.db.manualQueueOrder or {})
-        if picker.cachedMode ~= "QUEUE" or picker.cachedQuery ~= query or picker.cachedQueueRev ~= queueRev then
-            wipe(items)
-            local count = 0
-            for _, pet in ipairs(queueList) do
-                if pet.petID then
-                    count = count + 1
-                    local entry = pool[count]
-                    if not entry then
-                        entry = {}
-                        pool[count] = entry
-                    end
-                    entry.pet = pet
-                    entry.team = nil
-                    entry.teamIndex = nil
-                    items[count] = entry
-                end
-            end
-            picker.cachedQuery, picker.cachedQueueRev = query, queueRev
-        end
     else
         local teamRev = (self._teamTreeRevision or 0) * 10000 + #(self.db.teams or {})
-        if picker.cachedMode ~= "TEAMS" or picker.cachedQuery ~= query or picker.cachedTeamRev ~= teamRev then
+        if picker.cachedMode ~= "TEAMS" or picker.cachedQuery ~= query or picker.cachedTeamRev ~= teamRev
+            or picker.teamJournalRev ~= self._petJournalRevision or picker.teamRouteRev ~= self._routeRevision then
+            picker.teamJournalRev, picker.teamRouteRev = self._petJournalRevision, self._routeRevision
             wipe(items)
             local poolIdx = 0
             for i, team in ipairs(self.db.teams or {}) do
                 local ok, score = true, 0
                 if query ~= "" then
-                    ok, score = ns.FuzzySearch:MatchFields(query, team.name, team.group)
+                    ok, score = ns:MatchHomeTeam(query, team)
                 end
                 if ok then
                     poolIdx = poolIdx + 1
@@ -286,7 +261,7 @@ function ns:RefreshMinimalPicker()
                     elseif pet.hpPct and pet.hpPct < 100 then
                         statusStr = string.format(" · |cffffcc00%d%%|r", pet.hpPct)
                     end
-                    infoText = T("等级") .. " " .. tostring(pet.level or 1)
+                    infoText = "#" .. pet.manualRank .. " · " .. T("等级") .. " " .. tostring(pet.level or 1)
                         .. "   ·   " .. (pet.breed or "") .. statusStr
                 else
                     infoText = T("等级") .. " " .. tostring(pet.level or 1)
@@ -328,7 +303,7 @@ function ns:RefreshMinimalPicker()
     if picker.mode == "TEAMS" then
         picker.title:SetText(T("切换队伍"))
     elseif picker.mode == "QUEUE" then
-        picker.title:SetText(T("练级队列"))
+        picker.title:SetText(T("练级队列") .. " " .. self:QueueCountLabel(#items, queueCount))
     elseif picker.mode == "ALL_PETS" then
         picker.title:SetText(T("所有宠物"))
     else
@@ -830,6 +805,11 @@ function ns:InitMinimalMode(f, header)
     f.minimalStatus:SetWidth(158)
     f.minimalStatus:SetJustifyH("LEFT")
     Theme:HookLocalizedFontString(f.minimalStatus)
+    local statusHover = CreateFrame("Frame", nil, view)
+    statusHover:SetAllPoints(f.minimalStatus)
+    statusHover:EnableMouse(true)
+    statusHover:SetScript("OnEnter", ns.ShowCabinDetails)
+    statusHover:SetScript("OnLeave", function(owner) ns:HideCustomTooltip(owner) end)
     f.minimalSave = Link(view, "保存", 92, function()
         local click = f.cabinSaveBtn:GetScript("OnClick")
         if click then click(f.cabinSaveBtn) end

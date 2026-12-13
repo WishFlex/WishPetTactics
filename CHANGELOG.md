@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 6.2.26
+
+### 中文
+- 完整和极简模式均可按目标或宠物名搜索队伍。悬停队伍状态可查看槽位情况和未保存的修改。
+- 练级队列显示筛选匹配数和总数，编号对应手动队列中的原始位置。
+- 保留队伍右键菜单的 12 项操作，统一列表数据处理，减少重复刷新，并拆分核心模块。
+
+### English
+- Search teams by target or pet name in both full and Minimal modes. Hover over team status to inspect slots and unsaved changes.
+- Filtered leveling queues show matching and total counts. Numbers refer to positions in the manual queue.
+- Preserved all 12 team menu actions, unified list handling, reduced redundant refreshes and split the core engine into modules.
+
 ## 6.2.25
 
 ### 中文

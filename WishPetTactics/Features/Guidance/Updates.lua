@@ -2,8 +2,18 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.25"
+local UPDATE_VERSION = "6.2.26"
 local entries = {
+    {
+        title = {"搜索队伍与查看槽位详情", "搜尋隊伍與查看欄位詳情", "Search teams and inspect slots"},
+        detail = {"两种模式均可按目标或宠物名搜索队伍。悬停队伍状态可查看各槽位情况和未保存的修改。", "兩種模式均可依目標或寵物名稱搜尋隊伍。游標移到隊伍狀態可查看各欄位情況和未儲存的變更。", "Search teams by target or pet name in either mode. Hover over team status to review each slot and unsaved changes."},
+    },
+    {
+        title = {"查看筛选后的队列位置", "查看篩選後的佇列位置", "Check filtered queue positions"},
+        detail = {"筛选练级队列时可查看匹配数和总数。宠物编号对应手动队列中的原始位置。", "篩選練級佇列時可查看符合數量和總數。寵物編號對應手動佇列中的原始位置。", "See matching and total counts when filtering the leveling queue. Numbers refer to positions in the manual queue."},
+    },
+}
+local history = {
     {
         title = {"查看筛选详情与恢复列表", "查看篩選詳情與恢復清單", "Review filters and restore results"},
         detail = {"悬停漏斗可查看生效条件。列表为空时可根据提示清除搜索或重置筛选。", "游標移到漏斗上可查看生效條件。清單為空時可依提示清除搜尋或重設篩選。", "Hover over the funnel to review active filters. When no pets match, clear the search or reset filters from the list."},
@@ -12,8 +22,6 @@ local entries = {
         title = {"极简模式浏览未收集宠物", "極簡模式瀏覽未收集寵物", "Browse uncollected pets in Minimal mode"},
         detail = {"在「所有宠物」中勾选「未收集宠物」，按住 Shift 查看详情。出战与备用宠仍仅限已收集宠物。", "在「所有寵物」中勾選「未收集寵物」，按住 Shift 查看詳情。出戰與備用寵物仍限已收集寵物。", "Enable Uncollected Pets in All Pets and hold Shift for details. Battle and backup slots still require collected pets."},
     },
-}
-local history = {
     {
         title = {"修复未收集宠物筛选", "修復未收藏寵物篩選", "Fixed the uncollected pet filter"},
         detail = {"插件筛选未收集宠物时不再受原生宠物手册的搜索和筛选限制。", "插件篩選未收藏寵物時不再受原生寵物手冊的搜尋和篩選限制。", "The addon's uncollected pet filter works independently of the default Pet Journal search and filters."},

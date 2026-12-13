@@ -1248,7 +1248,7 @@ local function BuildTeamsTreeItems(left, query)
 
         local pass = true
         if query ~= "" then
-            pass = ns.FuzzySearch:MatchFields(query, t.name, targetLabel, gName)
+            pass = ns:MatchHomeTeam(query, t, targetLabel, gName)
         end
         if pass and left.relatedSpecies then pass = ns:TeamContainsSpecies(t, left.relatedSpecies) end
 
@@ -1431,7 +1431,6 @@ function ns:RefreshCompactLeftPanel()
     if queueChanged and ns.RefreshActionSidebarLayout then
         ns:RefreshActionSidebarLayout()
     end
-    left.queueTab.text:SetText(T("练级队列") .. " (" .. queueCount .. ")")
     left.petTab:SetActive(left.mode == "PETS")
     left.teamTab:SetActive(left.mode == "TEAMS")
     left.queueTab:SetActive(left.mode == "QUEUE")
@@ -1459,7 +1458,7 @@ function ns:RefreshCompactLeftPanel()
             left.searchBox:SetSize(256, 24)
             left.searchBox:SetPoint("TOPRIGHT", -16, -51)
             if left.searchPlaceholder then
-                left.searchPlaceholder:SetText(T("搜索队伍 / 目标 / 分组..."))
+                left.searchPlaceholder:SetText(T("搜索队伍 / 目标 / 分组 / 宠物..."))
             end
         else
             left.searchBox:SetSize(555, 24)
@@ -1472,18 +1471,7 @@ function ns:RefreshCompactLeftPanel()
 
     local query = strlower(strtrim(left.searchBox:GetText() or ""))
     local items = left.items or {}
-    if left.mode == "PETS" then
-        if left.checkMissingBtn then left.checkMissingBtn:Hide() end
-        local list = ns.SearchFilter:GetFilteredPets(query)
-        local revision = ns.SearchFilter:GetResultsRevision()
-        if left._itemsMode ~= "PETS" or left._itemsQuery ~= query or left._itemsRevision ~= revision then
-            wipe(items)
-            for _, pet in ipairs(list) do
-                items[#items + 1] = pet
-            end
-            left._itemsQuery, left._itemsRevision = query, revision
-        end
-    elseif isTeamsMode then
+    if isTeamsMode then
         local treeDirty = ns.TeamMatrixModal and ns.TeamMatrixModal._treeDirty
         local teamCount = ns.db.teams and #ns.db.teams or 0
         local groupCount = ns.db.teamGroups and #ns.db.teamGroups or 0
@@ -1505,17 +1493,15 @@ function ns:RefreshCompactLeftPanel()
         end
     else
         if left.checkMissingBtn then left.checkMissingBtn:Hide() end
-        local qList = ns.Leveling:GetQueue(query)
-        local qRev = ns.Leveling.GetQueueRevision and ns.Leveling:GetQueueRevision() or 0
-        if left._itemsMode ~= "QUEUE" or left._itemsQuery ~= query or left._itemsQueueRev ~= qRev then
+        local list, revision = ns:GetHomePetList(left.mode, query)
+        if left._itemsMode ~= left.mode or left._itemsQuery ~= query or left._itemsRevision ~= revision then
             wipe(items)
-            for rank, pet in ipairs(qList) do
-                pet._queueDisplayRank = rank
-                items[#items + 1] = pet
-            end
-            left._itemsQuery, left._itemsQueueRev = query, qRev
+            for i, pet in ipairs(list) do items[i] = pet end
+            left._itemsQuery, left._itemsRevision = query, revision
         end
     end
+    local countLabel = left.mode == "QUEUE" and ns:QueueCountLabel(#items, queueCount) or queueCount
+    left.queueTab.text:SetText(T("练级队列") .. " (" .. countLabel .. ")")
     left._itemsMode = left.mode
     left.items = items
 
@@ -1694,7 +1680,7 @@ function ns:RefreshCompactLeftPanel()
                         row.typeBg:SetVertexColor(1, 1, 1, 0.14)
                     end
                     if left.mode == "QUEUE" and row.queueRankBadge then
-                        local qRank = pet._queueDisplayRank or idx
+                        local qRank = pet.manualRank or idx
                         local rCol = (qRank == 1) and "|cff10b981#" or "|cffffd100#"
                         row.queueRankBadge:SetText(rCol .. qRank .. "|r")
                         row.queueRankBadge:Show()
@@ -1810,6 +1796,7 @@ function ns:RefreshLoadoutCabin()
             if leveling or levelingPaused then waitingCount = waitingCount + 1
             else emptyCount = emptyCount + 1 end
         end
+        card.locked, card.missingSpecies = locked, isMissing and savedSp or nil
         card.petData = data
         card.isLevelingSlot = isLvSlot and true or false
         card.levelingPaused = levelingPaused
@@ -1915,6 +1902,69 @@ function ns:RefreshLoadoutCabin()
     end
     self:RefreshCompactLeftPanel()
     if self.RefreshMinimalMode then self:RefreshMinimalMode() end
+end
+
+local function ThresholdLabel(value)
+    if value == 0 then return T("要求满血") end
+    return T("生命值要求") .. " > " .. math.max(0, value) .. (value > 0 and value <= 100 and "%" or "")
+end
+
+function ns.ShowCabinDetails(owner)
+    local f, staging = ns.MainFrame, ns.staging
+    local team = not f.compactDraft and ns.db.teams[ns.db.selectedTeamIdx]
+    local before = team and staging.isDirty and staging.backupTeamIdx == ns.db.selectedTeamIdx and staging.teamBackup
+    local lines, used = {f.cabinStatusBtn.text:GetText()}, {}
+    for _, card in ipairs(f.loadoutCards) do
+        if card.petData then used[card.petData.petID] = true end
+    end
+    for slot = 1, 3 do
+        local card = f.loadoutCards[slot]
+        local pet = card.petData
+        local threshold = ns:GetLoadoutThreshold(team or f.compactDraft, slot)
+        local label
+        if pet then
+            label = pet.name .. " · " .. (pet.isDead and T("宠物阵亡") or pet.hpPct .. "%")
+            if not ns:IsPetHealthyForLoadout(pet.health, pet.maxHealth, threshold) then
+                label = label .. " · " .. ThresholdLabel(threshold)
+            end
+        elseif card.missingSpecies then
+            label = (C_PetJournal.GetPetInfoBySpeciesID(card.missingSpecies) or T("未知宠物")) .. " · " .. T("缺失宠物")
+        else
+            label = card.isLevelingSlot and ns:UXText("waitingQueue") or T("空槽位")
+        end
+        lines[#lines+1] = slot .. ". " .. label .. (card.locked and " · " .. T("槽位已锁定") or "")
+        if team and team.slotBackups and team.slotBackups[slot] then
+            local id = ns.AutoRouting:FindSlotBackup(team, slot, used, threshold, true)
+            if id then
+                local _, nick, _, _, _, _, _, name = C_PetJournal.GetPetInfoByPetID(id)
+                lines[#lines+1] = "    " .. T("可用备用宠物") .. " · " .. (nick or name or T("未知宠物"))
+            end
+        end
+        if before then
+            local old = staging.backupLoadout and staging.backupLoadout[slot]
+            local id, a, b, d = C_PetJournal.GetPetLoadOutInfo(slot)
+            if ns:IsLevelingSlot(before, slot) ~= ns:IsLevelingSlot(team, slot) then
+                lines[#lines+1] = "    " .. T("经验槽已更改")
+            elseif old and old.petID ~= id then
+                lines[#lines+1] = "    " .. T("已更换宠物")
+            elseif old and id then
+                for col, ability in ipairs({a or 0, b or 0, d or 0}) do
+                    local previous = old.abilities[col]
+                    if previous ~= ability then
+                        local from = previous > 0 and C_PetJournal.GetPetAbilityInfo(previous) or previous
+                        local to = ability > 0 and C_PetJournal.GetPetAbilityInfo(ability) or ability
+                        lines[#lines+1] = "    " .. ns:TF("技能栏 %d", col) .. " · " .. from .. " → " .. to
+                    end
+                end
+            end
+            local previous = ns:GetSlotThreshold(before, slot)
+            local current = ns:GetSlotThreshold(team, slot)
+            if previous ~= current then
+                lines[#lines+1] = "    " .. ThresholdLabel(previous) .. " → " .. ThresholdLabel(current)
+            end
+        end
+    end
+    ns:ShowCustomTooltip(owner, "ANCHOR_TOP", unpack(lines))
 end
 
 function ns:InitHomeView(f, header)
@@ -2269,7 +2319,9 @@ function ns:InitHomeView(f, header)
     for slot = 1, 3 do f.loadoutCards[slot] = MakeRightSlot(cabin, slot) end
     f.cabinStatusBtn = MakeLink(cabin, "就绪", 128, function() end)
     f.cabinStatusBtn:SetPoint("BOTTOMLEFT", 16, 9)
-    f.cabinStatusBtn:EnableMouse(false)
+    f.cabinStatusBtn:EnableMouse(true)
+    f.cabinStatusBtn:SetScript("OnEnter", ns.ShowCabinDetails)
+    f.cabinStatusBtn:SetScript("OnLeave", function(btn) ns:HideCustomTooltip(btn) end)
     f.cabinSaveBtn = MakeLink(cabin, "保存", 106, function()
         if f.compactDraft then SaveDraft(f) else ns:SaveStagingToCurrentTeam() end
     end, "RIGHT", ACTION_TEX_ROOT .. "save.tga")

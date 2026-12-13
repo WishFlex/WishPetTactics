@@ -64,11 +64,15 @@ local function RefreshPetDrawerAndUI(resetScroll)
         if resetScroll then ns.PetPickerModal.offset = 0 end
         if ns.PetPickerModal.Refresh then ns.PetPickerModal:Refresh() end
     end
-    if ns.MainFrame and ns.MainFrame.minimalPicker and ns.MainFrame.minimalPicker:IsShown() then
-        if resetScroll then ns.MainFrame.minimalPicker.page = 0 end
-        ns:RefreshMinimalPicker()
+    local f = ns.MainFrame
+    local picker = f and f.minimalPicker
+    if resetScroll and picker and picker:IsShown() then picker.page = 0 end
+    -- The cabin already refreshes the minimal picker through RefreshMinimalMode.
+    if ns.RefreshLoadoutCabin and f and f.homeView and f.loadoutCards then
+        ns:RefreshLoadoutCabin()
+        if f.minimalView and ns.RefreshMinimalMode then return end
     end
-    if ns.RefreshLoadoutCabin then ns:RefreshLoadoutCabin() end
+    if picker and picker:IsShown() then ns:RefreshMinimalPicker() end
 end
 
 local function RefreshAfterFavoriteToggle()
@@ -1794,21 +1798,58 @@ function ns:ShowPetContextMenu(anchorRow, petData)
 end
 
 -- ==================== 5. 队伍列表右键菜单（4 组分段 + 1px 分隔线） ====================
-local TEAM_MENU_LABELS = {
-    [1]  = "|cff38bdf8编辑队伍|r",
-    [2]  = "|cff38bdf8新建队伍|r",
-    [3]  = ns.locale == "zhTW" and "查看戰術備註" or ns.locale == "zhCN" and "查看战术备注" or "Strategy notes",
-    [4]  = "|cffc678dd编辑脚本|r",
-    [5]  = "重命名",
-    [6]  = "移动到分组",
-    [7]  = "|cff10b981新建分组|r",
-    [8]  = "更改关联目标",
-    [9]  = ns:ForumText("本队未满级宠物加入队列", "本隊未滿級寵物加入佇列", "Queue under-level pets"),
-    [10] = "导出队伍（含脚本）",
-    [11] = ns:T("导出脚本"),
-    [12] = "|cffff4d4d删除队伍|r",
+local TEAM_MENU = {
+    { label = "|cff38bdf8编辑队伍|r", action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        ns:ShowTeamBuilderModal(nil, tObj.group, tIdx)
+    end },
+    { label = "|cff38bdf8新建队伍|r", action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        ns:ShowTeamBuilderModal(nil, tObj.group or "未分组队伍")
+    end },
+    { label = ns.locale == "zhTW" and "查看戰術備註" or ns.locale == "zhCN" and "查看战术备注" or "Strategy notes", action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        ns:ShowTeamNotes(tObj)
+    end },
+    { label = "|cffc678dd编辑脚本|r", divider = true, action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        ns:RequestCompactTeamSwitch(tIdx, function()
+            if ns.ToggleScriptWorkspace then ns:ToggleScriptWorkspace(true) end
+        end)
+    end },
+    { label = "重命名", action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        if ns.ShowTeamEditModal then ns:ShowTeamEditModal(tIdx) end
+    end },
+    { label = "移动到分组", groups = true },
+    { label = "|cff10b981新建分组|r", action = function(tObj, tIdx)
+        ns:ShowQuickInputModal("NEW_GROUP")
+    end },
+    { label = "更改关联目标", action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        ns:ShowChangeTeamTargetModal(tObj, nil)
+    end },
+    { label = ns:ForumText("本队未满级宠物加入队列", "本隊未滿級寵物加入佇列", "Queue under-level pets"), divider = true, action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        ns:EnqueueTeamPets({tObj})
+    end },
+    { label = "导出队伍（含脚本）", action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        OpenTeamStringExportModal(tObj, tIdx, nil)
+    end },
+    { label = ns:T("导出脚本"), divider = true, action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        OpenTeamScriptExportModal(tObj)
+    end },
+    { label = "|cffff4d4d删除队伍|r", action = function(tObj, tIdx)
+        ns:HideAllPopups()
+        if #ns.db.teams > 1 then
+            RequestDestructiveDelete({tObj}, function()
+                if ns:DeleteTeamByName(tObj.name) then ns:RefreshAllUI() end
+            end)
+        end
+    end },
 }
-local TEAM_MENU_DIVIDERS_AFTER = { [4] = true, [9] = true, [11] = true }
 
 function ns:ShowTeamContextMenu(anchorRow, teamIndex)
     self:HideAllPopups()
@@ -1817,8 +1858,10 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
 
     if not ns.ContextMenu then
         local dividerCount = 0
-        for _ in pairs(TEAM_MENU_DIVIDERS_AFTER) do dividerCount = dividerCount + 1 end
-        local totalHeight = #TEAM_MENU_LABELS * 24 + dividerCount * 7 + 8
+        for _, option in ipairs(TEAM_MENU) do
+            if option.divider then dividerCount = dividerCount + 1 end
+        end
+        local totalHeight = #TEAM_MENU * 24 + dividerCount * 7 + 8
         local cm = Theme:CreatePopupMenuShell("WishPetTacticsContextMenu", UIParent, 212, totalHeight, 190)
 
         local grpSub = CreateFrame("Frame", "WishPetTacticsTeamGroupSubMenu", cm, "BackdropTemplate")
@@ -1850,8 +1893,8 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
 
         cm.items = {}
         local yOffset = 4
-        for i = 1, #TEAM_MENU_LABELS do
-            local item = Theme:CreateMenuRow(cm, 204, 24, TEAM_MENU_LABELS[i])
+        for i, option in ipairs(TEAM_MENU) do
+            local item = Theme:CreateMenuRow(cm, 204, 24, option.label)
             item:SetPoint("TOPLEFT", 4, -yOffset)
             item.rowIdx = i
             yOffset = yOffset + 24
@@ -1859,10 +1902,10 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
             item.arrow = Theme:CreateArrowTexture(item, 11, "RIGHT")
             item.arrow:SetPoint("RIGHT", -6, 0)
             item.arrow:SetVertexColor(0.38, 0.65, 0.98, 1)
-            item.arrow:SetShown(i == 6)
+            item.arrow:SetShown(option.groups == true)
 
             item:HookScript("OnEnter", function(selfBtn)
-                if selfBtn.rowIdx == 6 then
+                if option.groups then
                     AnchorSubMenuSmart(cm, selfBtn, grpSub, 166)
                     grpSub:SetFrameLevel(cm:GetFrameLevel() + 5)
                     grpSub:Show()
@@ -1878,52 +1921,12 @@ function ns:ShowTeamContextMenu(anchorRow, teamIndex)
                     ns:HideAllPopups()
                     return
                 end
-                local idx = selfBtn.rowIdx
-
-                if idx == 1 then
-                    ns:HideAllPopups()
-                    ns:ShowTeamBuilderModal(nil, tObj.group, tIdx)
-                elseif idx == 2 then
-                    ns:HideAllPopups()
-                    ns:ShowTeamBuilderModal(nil, tObj.group or "未分组队伍")
-                elseif idx == 3 then
-                    ns:HideAllPopups()
-                    ns:ShowTeamNotes(tObj)
-                elseif idx == 4 then
-                    ns:HideAllPopups()
-                    ns:RequestCompactTeamSwitch(tIdx, function()
-                        if ns.ToggleScriptWorkspace then ns:ToggleScriptWorkspace(true) end
-                    end)
-                elseif idx == 5 then
-                    ns:HideAllPopups()
-                    if ns.ShowTeamEditModal then ns:ShowTeamEditModal(tIdx) end
-                elseif idx == 7 then
-                    ns:ShowQuickInputModal("NEW_GROUP")
-                elseif idx == 8 then
-                    ns:HideAllPopups()
-                    ns:ShowChangeTeamTargetModal(tObj, nil)
-                elseif idx == 9 then
-                    ns:HideAllPopups()
-                    ns:EnqueueTeamPets({tObj})
-                elseif idx == 10 then
-                    ns:HideAllPopups()
-                    OpenTeamStringExportModal(tObj, tIdx, nil)
-                elseif idx == 11 then
-                    ns:HideAllPopups()
-                    OpenTeamScriptExportModal(tObj)
-                elseif idx == 12 then
-                    ns:HideAllPopups()
-                    if #ns.db.teams > 1 then
-                        RequestDestructiveDelete({tObj}, function()
-                            if ns:DeleteTeamByName(tObj.name) then ns:RefreshAllUI() end
-                        end)
-                    end
-                end
+                if option.action then option.action(tObj, tIdx) end
             end)
 
             cm.items[i] = item
 
-            if TEAM_MENU_DIVIDERS_AFTER[i] then
+            if option.divider then
                 local div = cm:CreateTexture(nil, "ARTWORK")
                 div:SetHeight(1)
                 div:SetPoint("TOPLEFT", 10, -(yOffset + 3))

@@ -1,4 +1,18 @@
 local ADDON_NAME, ns = ...
+
+-- nil preserves the drawer's saved keyword. Other views pass their own text.
+function ns:GetHomePetList(mode, query)
+    if mode == "QUEUE" then
+        local rows = self.Leveling:GetQueue(query)
+        return rows, self.Leveling:GetQueueRevision()
+    end
+    local rows = self.SearchFilter:GetFilteredPets(query)
+    return rows, self.SearchFilter:GetResultsRevision()
+end
+
+function ns:QueueCountLabel(visible, total)
+    return visible == total and tostring(total) or (visible .. "/" .. total)
+end
 local Theme = ns.Theme
 
 local function IsPetSpellTargeting()
@@ -76,9 +90,10 @@ function ns:SaveStagingToCurrentTeam()
     for s = 1, 3 do
         if ns:IsLevelingSlot(team, s) then
             if not (team.levelingFallbacks and team.levelingFallbacks[s]) then
-                if team.levelingFallback and s == team.levelingSlot then
+                local fallback = ns:GetSavedSlotFallback(team, s)
+                if fallback then
                     team.levelingFallbacks = team.levelingFallbacks or {}
-                    team.levelingFallbacks[s] = team.levelingFallback
+                    team.levelingFallbacks[s] = fallback
                 else ns.Leveling:CaptureSlotFallback(team, s, true) end
             end
             if not queueActive and changed[s] and team.levelingFallbacks[s].petID then
@@ -1083,7 +1098,7 @@ function ns:TogglePetPickerDrawer(targetSlot, defaultTab, fromHeaderBtn)
             local canRefreshHealth = healthOnly and not drawerSearchTimer
                 and self.petJournalRevision == ns._petJournalRevision
             if not (canRefreshHealth and provider:RefreshResultHealth(self.cachedDataList)) then
-                self.cachedDataList = (self.mode == "QUEUE") and ns.Leveling:GetQueue() or ns.SearchFilter:GetFilteredPets()
+                self.cachedDataList = ns:GetHomePetList(self.mode)
                 self.petJournalRevision = ns._petJournalRevision
             end
             self._dataRevision = (self._dataRevision or 0) + 1
@@ -1158,4 +1173,28 @@ end
 
 function ns:RefreshHomeView()
     self:RefreshLoadoutCabin()
+end
+
+-- Search only on a non-empty query, using saved pets even for missing species.
+function ns:MatchHomeTeam(query, team, target, group)
+    if not target then
+        local route = self:FindExistingRouteForNPC(team.npcID, team.npcName) or self:FindRouteContainingTeam(team.name)
+        target = route and strtrim(route.npcName or "") or ""
+        if target == "" then target = team.npcName or "" end
+        if target == "" then
+            target = (tonumber(team.npcID) or 0) > 0 and ("NPC #" .. team.npcID) or self:T("通用 / 未绑定目标")
+        end
+    end
+    local names = {}
+    for slot = 1, 3 do
+        local id = team.pets and team.pets[slot]
+        local species = tonumber(team.speciesLoadout and team.speciesLoadout[slot])
+        if id and id ~= "LEVELING" then
+            local actual, nickname = C_PetJournal.GetPetInfoByPetID(id)
+            if nickname then names[#names+1] = nickname end
+            if not species or species <= 0 then species = actual end
+        end
+        if species and species > 0 then names[#names+1] = C_PetJournal.GetPetInfoBySpeciesID(species) end
+    end
+    return self.FuzzySearch:MatchFields(query, team.name, target, group or team.group or "未分组队伍", table.concat(names, " "))
 end
