@@ -157,6 +157,53 @@ local BREED_NAMES = {
     [8] = "P/S", [9] = "H/S", [10] = "P/B", [11] = "S/B", [12] = "H/B",
 }
 
+local speciesBreedPoolCache = {}
+function ns:GetSpeciesAvailableBreeds(speciesID)
+    if not speciesID or speciesID <= 0 then return {} end
+    local cached = speciesBreedPoolCache[speciesID]
+    if cached then return cached end
+    local pool = self.BreedSpeciesPools and self.BreedSpeciesPools[speciesID]
+    local out, seen = {}, {}
+    for _, id in ipairs(pool or {}) do
+        local name = BREED_NAMES[id]
+        if name and not seen[id] then
+            seen[id] = true
+            out[#out + 1] = { id = id, name = name }
+        end
+    end
+    if #out == 0 then
+        out[1] = { id = 3, name = "B/B" }
+    end
+    speciesBreedPoolCache[speciesID] = out
+    return out
+end
+
+function ns:GetSpeciesVirtualStats(speciesID, preferredBreedID, level, rarity)
+    level = level or 25
+    rarity = rarity or 4
+    local breeds = self:GetSpeciesAvailableBreeds(speciesID)
+    local chosenID = nil
+    if preferredBreedID and BREED_OFFSETS[preferredBreedID] then
+        chosenID = preferredBreedID
+    elseif breeds[1] and BREED_OFFSETS[breeds[1].id] then
+        chosenID = breeds[1].id
+    else
+        chosenID = 3
+    end
+    local breedName = BREED_NAMES[chosenID] or "B/B"
+    local base = speciesID and self.BreedBaseStats and self.BreedBaseStats[speciesID]
+    local qualityVal = BREED_QUALITY_VALUES[rarity] or BREED_QUALITY_VALUES[4]
+    if not base or not qualityVal then
+        return 1400, 280, 280, breedName, chosenID, breeds, false
+    end
+    local offset = BREED_OFFSETS[chosenID] or BREED_OFFSETS[3]
+    local scale = qualityVal * 20 * level
+    local maxHealth = math.floor(((base[1] * 10 + offset[1]) * scale * 5 + 10000) * 0.01 + 0.5)
+    local power = math.floor(((base[2] * 10 + offset[2]) * scale) * 0.01 + 0.5)
+    local speed = math.floor(((base[3] * 10 + offset[3]) * scale) * 0.01 + 0.5)
+    return maxHealth, power, speed, breedName, chosenID, breeds, true
+end
+
 local function RoundBreedStat(value)
     return math.floor(value * 0.01 + 0.5) / 0.01
 end

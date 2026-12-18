@@ -1,5 +1,17 @@
 # 更新说明 / Changelog
 
+## 6.2.29
+
+### 中文
+- 缺失宠物窗口升级为 840×576 宽屏双栏：右侧直接展示可拖拽旋转的 3D 模型、25 级精良虚拟三维（支持点击切换 P/P、S/S 等可选属性实时重算血攻速与技能伤害）、获取途径与需求队伍定位。
+- 主界面「所有宠物」列表（完整/极简模式）中左键点击未收集宠物，或在缺失宠物窗口点击「在图鉴中查看」，均可留在插件 UI 内直接弹出可旋转 3D 模型、25 级虚拟三维、背景故事与获取途径。
+- 更新引导弹窗与每张卡片按实际文字换行高度动态撑开，不再超出框体；同步修复缺失宠物窗口排序按钮移出时的空值报错。
+
+### English
+- Upgraded Missing Pets into an 840×576 dual-pane inspector with a rotatable 3D model, exact Lv25 rare virtual stats (click available breeds like P/P or S/S to recalculate HP/Power/Speed and ability damage live), full sources, and clickable team jump.
+- Left-clicking an uncollected pet in our All Pets list (Full/Minimal mode) or clicking View in Journal stays inside WishPetTactics and pins a full 3D card with virtual Lv25 stats, lore, and acquisition source.
+- Update guide cards and modal height now auto-size to wrapped text without overflowing, and fixed the hover-leave Lua error on the Missing Pets sort button.
+
 ## 6.2.26
 
 ### 中文

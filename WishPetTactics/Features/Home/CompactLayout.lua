@@ -779,7 +779,17 @@ local function MakePetRow(parent, index)
             return
         end
         local item = self.itemData
-        if not item or not item.petID then return end
+        if not item then return end
+        if not item.petID or item.isCollected == false then
+            if mouseButton == "LeftButton" and item.speciesID and item.speciesID > 0 then
+                if ns.db and ns.db.activeTargetSlot then
+                    if ns.ShowUIFeedback then ns:ShowUIFeedback(T("此处只能选择已收集的宠物。")) end
+                elseif ns.RenderPetCard then
+                    ns:RenderPetCard(self, item, true, true)
+                end
+            end
+            return
+        end
         if mouseButton == "RightButton" then
             ns:ShowPetContextMenu(self, item)
         else

@@ -353,16 +353,19 @@ function ns:AuditTeamPets(team)
             if spID > 0 then
                 if not self:IsSpeciesCollected(spID) then
                     local meta = self:GetSpeciesMeta(spID)
-                    local _, _, _, _, sourceText, _, _, _, _, _, _, displayID = C_PetJournal.GetPetInfoBySpeciesID(spID)
+                    local _, _, _, _, sourceText, description, isWild, _, isTradeable, _, _, displayID = C_PetJournal.GetPetInfoBySpeciesID(spID)
                     if not missingList then missingList = {} end
                     missingList[#missingList + 1] = {
-                        slot       = s,
-                        speciesID  = spID,
-                        name       = meta.name,
-                        icon       = meta.icon,
-                        petType    = meta.petType,
-                        displayID  = displayID or 0,
-                        sourceText = sourceText or "",
+                        slot        = s,
+                        speciesID   = spID,
+                        name        = meta.name,
+                        icon        = meta.icon,
+                        petType     = meta.petType,
+                        displayID   = displayID or 0,
+                        sourceText  = sourceText or "",
+                        description = description or "",
+                        isWild      = isWild and true or false,
+                        isTradeable = isTradeable and true or false,
                     }
                 else
                     local checkLv = nil
@@ -436,6 +439,7 @@ function ns:CollectMissingPetsForTeams(teamsList)
             table.insert(report, {
                 teamName = team.name or self:T("未命名队伍"),
                 group    = team.group or "未分组队伍",
+                teamRef  = team,
                 missing  = mList,
             })
             for _, m in ipairs(mList) do

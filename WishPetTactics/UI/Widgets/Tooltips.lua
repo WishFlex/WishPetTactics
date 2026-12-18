@@ -79,6 +79,7 @@ tooltipWatcher:SetScript("OnEvent", function(_, event, arg1)
             else
                 if ns.PetCardModal and ns.PetCardModal:IsShown() then
                     local card = ns.PetCardModal
+                    if card.isManualPinned then return end
                     card.isPinned = false
                     if PetCardHover3DEnabled()
                         and (card:IsMouseOver() or (ns.hoveredPetFrame and ns.hoveredPetFrame:IsMouseOver())) then
@@ -97,6 +98,7 @@ tooltipWatcher:SetScript("OnEvent", function(_, event, arg1)
         ns:HideAllTooltips()
         if ns.PetCardModal and ns.PetCardModal:IsShown() then
             ns.PetCardModal.isPinned = false
+            ns.PetCardModal.isManualPinned = false
             ns.PetCardModal:Hide()
         end
         SyncTooltipWatcherState()
@@ -138,7 +140,7 @@ function ns:HidePetDetailTooltip(forceClose)
         ns.hoveredPetData = nil
     end
     if ns.PetCardModal then
-        if not forceClose and IsShiftKeyDown() and ns.PetCardModal.isPinned then
+        if not forceClose and (ns.PetCardModal.isManualPinned or (IsShiftKeyDown() and ns.PetCardModal.isPinned)) then
             return
         end
         if not forceClose and PetCardHover3DEnabled() and ns.PetCardModal:IsShown()
@@ -148,6 +150,7 @@ function ns:HidePetDetailTooltip(forceClose)
         end
         CancelPetCardHide()
         ns.PetCardModal.isPinned = false
+        ns.PetCardModal.isManualPinned = false
         ns:HideAbilityTooltip()
         ns.PetCardModal:Hide()
     end
@@ -741,7 +744,7 @@ end
 
 -- ==================== 4. 3D 宠物详情卡 (Pet Card) ====================
 local petCardAbilityCache = {}
-function ns:RenderPetCard(anchorFrame, pData, pinNow)
+function ns:RenderPetCard(anchorFrame, pData, pinNow, manualPin)
     if not pData then return end
 
     if not ns.PetCardModal then
@@ -791,6 +794,7 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
         local closeBtn = Theme:CreateCloseIconButton(top, function()
             CancelPetCardHide()
             card.isPinned = false
+            card.isManualPinned = false
             ns.hoveredPetFrame = nil
             ns.hoveredPetData = nil
             ns:HideAbilityTooltip()
@@ -830,7 +834,7 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
         end
 
         modelBox:SetScript("OnMouseDown", function(self, button)
-            if button == "LeftButton" and card.isPinned then
+            if button == "LeftButton" and (card.isPinned or card.isManualPinned) then
                 self.startX = GetCursorPosition()
                 self.startRot = model:GetFacing() or 0.35
                 self:SetScript("OnUpdate", RotateCardModel)
@@ -933,11 +937,14 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
         end
     end
 
-    card.isPinned = pinNow == true
+    card.isPinned = (pinNow == true) or (manualPin == true)
+    card.isManualPinned = (manualPin == true)
     card:EnableMouse(true)
     card.modelBox:EnableMouse(true)
     card.closeBtn:Show()
-    card.abHeader:SetText(ns:T(card.isPinned
+    card.abHeader:SetText(ns:T(card.isManualPinned
+        and "全部 6 个技能池（可拖动左侧旋转模型）："
+        or card.isPinned
         and "全部 6 个技能池（按住 Shift 锁定，松开关闭）："
         or "全部 6 个技能池（悬停查看克制详情）："))
     for idx = 1, 6 do
@@ -946,24 +953,44 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
         btn:EnableMouse(true)
     end
 
+    local isCollected = (pData.isCollected == true)
+    local virtHP, virtPower, virtSpeed, virtBreed = nil, nil, nil, nil
+    if not isCollected and pData.speciesID and pData.speciesID > 0 and ns.GetSpeciesVirtualStats then
+        virtHP, virtPower, virtSpeed, virtBreed = ns:GetSpeciesVirtualStats(pData.speciesID, nil, 25, 4)
+    end
+
+    local apiSourceText, apiDesc, apiDisplayID
+    if pData.speciesID and pData.speciesID > 0 and C_PetJournal and C_PetJournal.GetPetInfoBySpeciesID then
+        local ok, _, _, _, _, sTxt, sDesc, _, _, _, _, _, sDisp = pcall(C_PetJournal.GetPetInfoBySpeciesID, pData.speciesID)
+        if ok then
+            apiSourceText, apiDesc, apiDisplayID = sTxt, sDesc, sDisp
+        end
+    end
+
     card._lastRenderKey = pData.petID or pData.speciesID
     card.currentSpeciesID = pData.speciesID
     card.currentPetID = pData.petID
-    card.maxHealth = (pData.maxHealth and pData.maxHealth > 0) and pData.maxHealth or 1400
-    card.power = (pData.power and pData.power > 0) and pData.power or 280
-    card.speed = (pData.speed and pData.speed > 0) and pData.speed or 280
+    card.maxHealth = isCollected and ((pData.maxHealth and pData.maxHealth > 0) and pData.maxHealth or 1400) or (virtHP or 1400)
+    card.power = isCollected and ((pData.power and pData.power > 0) and pData.power or 280) or (virtPower or 280)
+    card.speed = isCollected and ((pData.speed and pData.speed > 0) and pData.speed or 280) or (virtSpeed or 280)
 
-    local qCol = Theme.QualityColors[pData.rarity] or Theme.QualityColors[2]
+    local effRarity = isCollected and (pData.rarity or 2) or 4
+    local qCol = Theme.QualityColors[effRarity] or Theme.QualityColors[2]
     card.icon.icon:SetTexture(pData.icon)
+    if card.icon.icon.SetDesaturated then card.icon.icon:SetDesaturated(not isCollected) end
     card.icon:SetBackdropBorderColor(qCol[1], qCol[2], qCol[3], 1)
-    if card.favBadge then card.favBadge:SetShown(pData.isFavorite == true) end
+    if card.favBadge then card.favBadge:SetShown(isCollected and pData.isFavorite == true) end
     card.nameTxt:SetText(string.sub(qCol[4], 1, 10) .. (pData.name or ns:T("宠物")) .. "|r")
 
     local pType = Theme.PetTypes[pData.petType]
     local count, limit
     if pData.speciesID and pData.speciesID > 0 then count, limit = C_PetJournal.GetNumCollectedInfo(pData.speciesID) end
     local collection = count and limit and string.format("  |cffffffff%d/%d|r", count, limit) or ""
-    card.subTxt:SetText(ns:TF("|cffffd100%d级|r  |cff38bdf8[%s]|r  %s", pData.level or 1, pData.breed or "B/B", pType and pType.name or "") .. collection)
+    if isCollected then
+        card.subTxt:SetText(ns:TF("|cffffd100%d级|r  |cff38bdf8[%s]|r  %s", pData.level or 1, pData.breed or "B/B", pType and pType.name or "") .. collection)
+    else
+        card.subTxt:SetText(ns:TF("|cff38bdf825级(虚拟)|r  |cff38bdf8[%s]|r  %s", virtBreed or "B/B", pType and pType.name or "") .. collection)
+    end
     if pType then
         card.decal:SetTexture(pType.icon)
         card.decal:Show()
@@ -976,8 +1003,8 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
         displayID = select(6, C_PetJournal.GetPetInfoByPetID(pData.petID))
         pData.displayID = displayID
     end
-    if (not displayID or displayID == 0) and pData.speciesID then
-        displayID = select(12, C_PetJournal.GetPetInfoBySpeciesID(pData.speciesID))
+    if (not displayID or displayID == 0) and apiDisplayID and apiDisplayID > 0 then
+        displayID = apiDisplayID
         pData.displayID = displayID
     end
 
@@ -1018,14 +1045,17 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
         card.model:Hide()
     end
 
-    if pData.isCollected then
+    if isCollected then
         local hpCol = pData.isDead and "|cffff3030" or "|cff10b981"
         card.statLines:SetText(ns:TF(
             "生命：%s%d/%d|r\n攻击：|cfff3f4f6%d|r\n速度：|cfff3f4f6%d|r\n品质：%s\n属性：|cff38bdf8%s|r\n编号：|cff6b7280#%d|r",
             hpCol, pData.health, pData.maxHealth, pData.power, pData.speed, qCol[4], pData.breed, pData.speciesID or 0
         ))
     else
-        card.statLines:SetText(ns:TF("状态：|cffff4040未收集|r\n物种编号：#%d", pData.speciesID or 0))
+        card.statLines:SetText(ns:TF(
+            "状态：|cffff4040未收集|r\n生命：|cff38bdf8%d|r\n攻击：|cfff3f4f6%d|r\n速度：|cfff3f4f6%d|r\n属性：|cff38bdf8%s|r\n编号：|cff6b7280#%d|r",
+            card.maxHealth, card.power, card.speed, virtBreed or "B/B", pData.speciesID or 0
+        ))
     end
 
     local sortedIDs, sortedLevels = ns:GetSortedPetAbilities(pData.speciesID)
@@ -1059,7 +1089,17 @@ function ns:RenderPetCard(anchorFrame, pData, pinNow)
     local breedSummary = ns.GetSpeciesBreedSummary and ns:GetSpeciesBreedSummary(pData.speciesID) or ""
     card.possibleBreedsTxt:SetText(breedSummary)
 
-    local srcText = (pData.note and pData.note ~= "") and ("|cffffd100" .. ns:T("备注：") .. pData.note .. "|r\n" .. (pData.sourceText or "")) or (pData.sourceText or ns:T("暂无来源说明"))
+    local resolvedSrc = (pData.sourceText and pData.sourceText ~= "") and pData.sourceText or (apiSourceText and apiSourceText ~= "" and apiSourceText) or ns:T("暂无来源说明")
+    local resolvedDesc = (pData.description and pData.description ~= "") and pData.description or apiDesc
+    local srcParts = {}
+    if pData.note and pData.note ~= "" and pData.note ~= resolvedSrc then
+        srcParts[#srcParts + 1] = "|cffffd100" .. ns:T("备注：") .. pData.note .. "|r"
+    end
+    srcParts[#srcParts + 1] = resolvedSrc
+    if not isCollected and resolvedDesc and resolvedDesc ~= "" then
+        srcParts[#srcParts + 1] = "|cff9ca3af" .. resolvedDesc .. "|r"
+    end
+    local srcText = table.concat(srcParts, "\n")
     card.sourceBox:SetHeight(0)
     card.sourceBox:SetText(srcText)
 

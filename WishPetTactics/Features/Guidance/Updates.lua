@@ -2,8 +2,22 @@ local ADDON_NAME, ns = ...
 local Theme = ns.Theme
 
 -- Update this version and the localized entries whenever an addon version is released.
-local UPDATE_VERSION = "6.2.26"
+local UPDATE_VERSION = "6.2.29"
 local entries = {
+    {
+        title = {"缺失宠物窗口内置 3D 模型与虚拟满级图鉴", "缺失寵物視窗內建 3D 模型與虛擬滿級圖鑑", "Built-in 3D model & virtual Lv25 inspector"},
+        detail = {"缺失宠物窗口升级为 840×576 宽屏双栏：右侧直接展示可拖拽旋转的 3D 模型、25 级精良虚拟三维（支持点击切换 P/P、S/S 等可选属性实时重算血攻速与技能伤害）、获取途径与需求队伍定位。", "缺失寵物視窗升級為 840×576 寬螢幕雙欄：右側直接顯示可拖曳旋轉的 3D 模型、25 級精良虛擬三維（支援點擊切換 P/P、S/S 等可選屬性即時重算血攻速與技能傷害）、獲取途徑與需求隊伍定位。", "Upgraded Missing Pets into an 840×576 dual-pane inspector with a rotatable 3D model, exact Lv25 rare virtual stats (click available breeds like P/P or S/S to recalculate HP/Power/Speed and ability damage live), full sources, and clickable team jump."},
+    },
+    {
+        title = {"主界面未收集宠物支持点击查看 3D 虚拟图鉴", "主介面未收集寵物支援點擊檢視 3D 虛擬圖鑑", "Click uncollected pets for 3D virtual card"},
+        detail = {"在插件自己的「所有宠物」列表（完整/极简模式）中左键点击未收集宠物，或在缺失宠物窗口点击「在图鉴中查看」，均可留在插件 UI 内直接弹出可旋转 3D 模型、25 级虚拟三维、背景故事与获取途径。", "在外掛自己的「所有寵物」清單（完整/極簡模式）中左鍵點擊未收集寵物，或在缺失寵物視窗點擊「在圖鑑中查看」，皆可留在外掛 UI 內直接彈出可旋轉 3D 模型、25 級虛擬三維、背景故事與獲取途徑。", "Left-clicking an uncollected pet in our All Pets list (Full/Minimal mode) or clicking View in Journal stays inside WishPetTactics and pins a full 3D card with virtual Lv25 stats, lore, and acquisition source."},
+    },
+    {
+        title = {"修复更新说明自适应高度与排序按钮报错", "修復更新說明自適應高度與排序按鈕報錯", "Fixed update guide sizing & sort hover error"},
+        detail = {"更新引导弹窗与每张卡片按实际文字换行高度动态撑开，不再超出框体；同步修复缺失宠物窗口排序按钮移出时的空值报错。", "更新導覽彈窗與每張卡片依實際文字換行高度動態撐開，不再超出框體；同步修復缺失寵物視窗排序按鈕移出時的空值報錯。", "Update guide cards and modal height now auto-size to wrapped text without overflowing, and fixed the hover-leave Lua error on the Missing Pets sort button."},
+    },
+}
+local history = {
     {
         title = {"搜索队伍与查看槽位详情", "搜尋隊伍與查看欄位詳情", "Search teams and inspect slots"},
         detail = {"两种模式均可按目标或宠物名搜索队伍。悬停队伍状态可查看各槽位情况和未保存的修改。", "兩種模式均可依目標或寵物名稱搜尋隊伍。游標移到隊伍狀態可查看各欄位情況和未儲存的變更。", "Search teams by target or pet name in either mode. Hover over team status to review each slot and unsaved changes."},
@@ -12,8 +26,6 @@ local entries = {
         title = {"查看筛选后的队列位置", "查看篩選後的佇列位置", "Check filtered queue positions"},
         detail = {"筛选练级队列时可查看匹配数和总数。宠物编号对应手动队列中的原始位置。", "篩選練級佇列時可查看符合數量和總數。寵物編號對應手動佇列中的原始位置。", "See matching and total counts when filtering the leveling queue. Numbers refer to positions in the manual queue."},
     },
-}
-local history = {
     {
         title = {"查看筛选详情与恢复列表", "查看篩選詳情與恢復清單", "Review filters and restore results"},
         detail = {"悬停漏斗可查看生效条件。列表为空时可根据提示清除搜索或重置筛选。", "游標移到漏斗上可查看生效條件。清單為空時可依提示清除搜尋或重設篩選。", "Hover over the funnel to review active filters. When no pets match, clear the search or reset filters from the list."},
@@ -261,6 +273,62 @@ local function Localized(values)
     return values[ns.locale == "zhCN" and 1 or ns.locale == "zhTW" and 2 or 3]
 end
 
+local GUIDE_PANEL_W = 520
+local GUIDE_CARD_W = GUIDE_PANEL_W - 36
+local GUIDE_TEXT_W = GUIDE_CARD_W - 22
+local GUIDE_CARD_GAP = 8
+local GUIDE_HEADER_H = 66
+
+local function LayoutUpdateGuide(panel, showHistory)
+    if not panel then return end
+    local subH = (panel.subtitle and panel.subtitle.GetStringHeight and panel.subtitle:GetStringHeight()) or 14
+    local y = -(44 + math.max(14, math.ceil(subH)) + 10)
+    if y > -GUIDE_HEADER_H then y = -GUIDE_HEADER_H end
+
+    for index, row in ipairs(panel.rows or {}) do
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 18, y)
+        row:SetWidth(GUIDE_CARD_W)
+
+        row.title:SetWidth(GUIDE_TEXT_W)
+        row.detail:SetWidth(GUIDE_TEXT_W)
+
+        local titleH = (row.title.GetStringHeight and row.title:GetStringHeight()) or 0
+        if titleH < 14 then titleH = 16 end
+        local detailH = (row.detail.GetStringHeight and row.detail:GetStringHeight()) or 0
+        if detailH < 14 then
+            local raw = row.detail:GetText() or ""
+            local estLines = math.max(1, math.ceil(#raw / 64))
+            detailH = estLines * 16
+        end
+
+        row.detail:ClearAllPoints()
+        row.detail:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -6)
+        row.detail:SetWidth(GUIDE_TEXT_W)
+
+        local rowH = math.max(58, math.ceil(10 + titleH + 6 + detailH + 12))
+        row:SetHeight(rowH)
+        if row.UpdatePixelBorders then row:UpdatePixelBorders(true) end
+        y = y - rowH - GUIDE_CARD_GAP
+    end
+
+    local entriesBottom = math.abs(y) - GUIDE_CARD_GAP
+    if showHistory then
+        local histTop = -(entriesBottom + 10)
+        panel.historyScroll:ClearAllPoints()
+        panel.historyScroll:SetPoint("TOPLEFT", 24, histTop)
+        panel.historyScroll:SetPoint("BOTTOMRIGHT", -34, 16)
+        local histH = (panel.history and panel.history.GetStringHeight and panel.history:GetStringHeight()) or 1
+        panel.historyChild:SetHeight(math.max(1, math.ceil(histH) + 10))
+        local totalH = math.min(640, math.max(540, entriesBottom + 230))
+        panel:SetHeight(totalH)
+    else
+        local totalH = math.min(640, entriesBottom + 18)
+        panel:SetHeight(totalH)
+    end
+    if panel.UpdatePixelBorders then panel:UpdatePixelBorders(true) end
+end
+
 function ns:ShowUpdateGuide(showHistory)
     if showHistory == nil then showHistory = true end
     if not self.db or InCombatLockdown() or (C_PetBattles and C_PetBattles.IsInBattle()) then return false end
@@ -269,7 +337,7 @@ function ns:ShowUpdateGuide(showHistory)
     if not self.UpdateGuide then
         local panel = CreateFrame("Frame", "WishPetTacticsUpdateGuide", UIParent, "BackdropTemplate")
         panel:Hide()
-        panel:SetSize(500, 68 + #entries * 73 + 20)
+        panel:SetSize(GUIDE_PANEL_W, 240)
         panel:SetPoint("CENTER")
         panel:SetClampedToScreen(true)
         panel:EnableMouse(true)
@@ -282,38 +350,49 @@ function ns:ShowUpdateGuide(showHistory)
         if UISpecialFrames then tinsert(UISpecialFrames, panel:GetName()) end
         panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
         panel.title:SetPoint("TOPLEFT", 18, -16)
+        panel.title:SetPoint("RIGHT", -44, 0)
+        panel.title:SetJustifyH("LEFT")
         panel.historyScroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-        panel.historyScroll:SetPoint("TOPLEFT", 28, -68 - #entries * 73 - 8)
-        panel.historyScroll:SetPoint("BOTTOMRIGHT", -35, 16)
+        panel.historyScroll:SetPoint("TOPLEFT", 24, -180)
+        panel.historyScroll:SetPoint("BOTTOMRIGHT", -34, 16)
         panel.historyChild = CreateFrame("Frame", nil, panel.historyScroll)
-        panel.historyChild:SetSize(432, 1)
+        panel.historyChild:SetSize(GUIDE_PANEL_W - 64, 1)
         panel.historyScroll:SetScrollChild(panel.historyChild)
         panel.history = panel.historyChild:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         panel.history:SetPoint("TOPLEFT")
-        panel.history:SetWidth(432)
+        panel.history:SetWidth(GUIDE_PANEL_W - 64)
         panel.history:SetJustifyH("LEFT")
         panel.history:SetJustifyV("TOP")
         panel.history:SetWordWrap(true)
+        if panel.history.SetSpacing then panel.history:SetSpacing(2) end
         local subtitle = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         subtitle:SetPoint("TOPLEFT", 18, -43)
+        subtitle:SetWidth(GUIDE_CARD_W)
+        subtitle:SetJustifyH("LEFT")
+        subtitle:SetWordWrap(true)
         subtitle:SetText(Localized({"关闭后本版本不再自动提示；侧边栏可查看更新日志", "關閉後本版本不再自動提示；側邊欄可查看更新日誌", "Dismiss until the next update; reopen the changelog from the sidebar."}))
+        panel.subtitle = subtitle
         local close = Theme:CreateCloseIconButton(panel, function() panel:Hide() end)
         close:SetPoint("TOPRIGHT", -14, -14)
         panel.rows = {}
         for index, entry in ipairs(entries) do
-            local entry = entry
             local row = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-            row:SetSize(464, 68)
-            row:SetPoint("TOPLEFT", 18, -68 - (index - 1) * 73)
+            row:SetSize(GUIDE_CARD_W, 68)
+            row:SetPoint("TOPLEFT", 18, -GUIDE_HEADER_H - (index - 1) * 76)
             Theme:ApplyBackdrop(row, Theme.Colors.bgCard, Theme.Colors.border, false)
             row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            row.title:SetPoint("TOPLEFT", 10, -9)
+            row.title:SetPoint("TOPLEFT", 11, -10)
+            row.title:SetWidth(GUIDE_TEXT_W)
+            row.title:SetJustifyH("LEFT")
+            row.title:SetWordWrap(true)
             row.title:SetText(Localized(entry.title))
             row.detail = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            row.detail:SetPoint("TOPLEFT", 10, -29)
-            row.detail:SetPoint("RIGHT", -28, 0)
+            row.detail:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -6)
+            row.detail:SetWidth(GUIDE_TEXT_W)
             row.detail:SetJustifyH("LEFT")
+            row.detail:SetJustifyV("TOP")
             row.detail:SetWordWrap(true)
+            if row.detail.SetSpacing then row.detail:SetSpacing(3) end
             row.detail:SetText(Localized(entry.detail))
             panel.rows[index] = row
         end
@@ -329,15 +408,16 @@ function ns:ShowUpdateGuide(showHistory)
         end
     end
     self.UpdateGuide.history:SetText(table.concat(historicalLines, "\n"))
-    self.UpdateGuide.historyChild:SetHeight(math.max(1, self.UpdateGuide.history:GetStringHeight() + 8))
     self.UpdateGuide.historyScroll:SetShown(showHistory)
     self.UpdateGuide.historyScroll:SetVerticalScroll(0)
-    self.UpdateGuide:SetHeight(showHistory and 540 or (68 + #entries * 73 + 20))
+    LayoutUpdateGuide(self.UpdateGuide, showHistory)
     if self.UpdateGuide:IsShown() then
+        LayoutUpdateGuide(self.UpdateGuide, showHistory)
         if self.BringModalToFront then self:BringModalToFront(self.UpdateGuide) end
         return true
     end
     self.UpdateGuide:Show()
+    LayoutUpdateGuide(self.UpdateGuide, showHistory)
     if self.BringModalToFront then self:BringModalToFront(self.UpdateGuide) end
     return true
 end

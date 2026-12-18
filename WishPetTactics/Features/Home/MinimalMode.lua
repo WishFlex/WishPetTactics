@@ -113,7 +113,16 @@ local function MakePickerRow(picker, index)
             end)
             return
         end
-        if not self.pet or not self.pet.petID then return end
+        if not self.pet then return end
+        if not self.pet.petID or self.pet.isCollected == false then
+            if mouseButton == "LeftButton" and not picker.backupCallback and not picker.slot
+                and self.pet.speciesID and self.pet.speciesID > 0 and ns.RenderPetCard then
+                ns:RenderPetCard(self, self.pet, true, true)
+            elseif mouseButton == "LeftButton" and (picker.backupCallback or picker.slot) and ns.ShowUIFeedback then
+                ns:ShowUIFeedback(T("此处只能选择已收集的宠物。"))
+            end
+            return
+        end
         if mouseButton == "LeftButton" and picker.backupCallback then
             local callback, petID = picker.backupCallback, self.pet.petID
             ns:CloseMinimalPicker()
